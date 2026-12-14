@@ -1,5 +1,5 @@
 import { $, el } from '../../shared/dom.js';
-import { api } from '../../shared/api.js';
+import { api, apiUrl } from '../../shared/api.js';
 import { openModal, closeModal, field, toast, confirmAction } from '../ui.js';
 
 export const title = 'Tables & QR';
@@ -11,7 +11,7 @@ export async function render(root) {
     'div',
     { class: 'toolbar' },
     el('button', { class: 'btn btn-primary btn-sm', id: 'new-table', text: '+ New table' }),
-    el('a', { class: 'btn btn-ghost btn-sm', href: '/api/tables/qr-sheet.pdf', target: '_blank', text: 'Download QR sheet (PDF)' })
+    el('a', { class: 'btn btn-ghost btn-sm', href: apiUrl('/api/tables/qr-sheet.pdf'), target: '_blank', text: 'Download QR sheet (PDF)' })
   );
   const grid = el('div', { class: 'qr-grid', id: 'qr-grid' });
   root.append(toolbar, el('div', { class: 'panel' }, grid));
@@ -39,7 +39,7 @@ function draw(grid) {
       el(
         'div',
         { class: 'qr-card' },
-        el('img', { src: `/api/tables/${t._id}/qr.png`, alt: `QR for table ${t.number}` }),
+        el('img', { src: apiUrl(`/api/tables/${t._id}/qr.png`), alt: `QR for table ${t.number}` }),
         el('div', { class: 't', text: t.label || `Table ${t.number}` }),
         el('div', { class: 'muted', style: 'font-size:0.72rem;word-break:break-all', text: `${t.capacity || '—'} seats · ${t.isActive ? 'active' : 'inactive'}` }),
         el(

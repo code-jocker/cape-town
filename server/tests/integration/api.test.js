@@ -273,7 +273,9 @@ test('integration: API contract end to end', async (t) => {
 
     assert.equal((await patch('accepted', cookies.chef)).status, 200);
     assert.equal((await patch('preparing', cookies.chef)).status, 200);
-    assert.equal((await patch('ready', cookies.chef)).status, 200);
+    const itemPatch = (status) => request(app).patch(`/api/orders/${orderId}/items/0/preparation`).set('Cookie', cookies.chef).send({ status });
+    assert.equal((await itemPatch('preparing')).status, 200);
+    assert.equal((await itemPatch('ready')).status, 200);
 
     // ready -> accepted is not a legal transition.
     const illegal = await patch('accepted', cookies.chef);
@@ -314,7 +316,9 @@ test('integration: API contract end to end', async (t) => {
       .send({ status });
     assert.equal((await patch('accepted')).status, 200);
     assert.equal((await patch('preparing')).status, 200);
-    assert.equal((await patch('ready')).status, 200);
+    const itemPatch = (status) => request(app).patch(`/api/orders/${secondOrderId}/items/0/preparation`).set('Cookie', cookies.chef).send({ status });
+    assert.equal((await itemPatch('preparing')).status, 200);
+    assert.equal((await itemPatch('ready')).status, 200);
 
     const paid = await request(app)
       .post(`/api/sessions/${tableSession._id}/pay`)

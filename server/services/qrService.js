@@ -41,7 +41,6 @@ export async function qrSheetPdf(tables) {
   for (let i = 0; i < tables.length; i++) {
     const t = tables[i];
     const col = i % 2;
-    const row = Math.floor(i / 2) % 4;
     if (i > 0 && i % 8 === 0) doc.addPage();
 
     const x = 36 + col * colW;

@@ -1,16 +1,41 @@
 name: Firebase Hosting
+
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+    paths:
+      - "public/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".github/workflows/firebase-hosting.yml"
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   deploy:
+    name: Deploy frontend to Firebase Hosting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DIGITAL_MENU_SCAN }}
-          projectId: digital-menu-scan
-          channelId: live
+          node-version: 22
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Deploy to Firebase Hosting
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -z "$FIREBASE_TOKEN" ]; then
+            echo "::error::Missing FIREBASE_TOKEN repository secret. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          firebase deploy --only hosting --project digital-menu-scan --non-interactive

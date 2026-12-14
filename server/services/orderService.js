@@ -266,6 +266,83 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   return updated;
 }
 
+/**
+ * Update one order line independently for its preparation station.
+ * A parent order becomes ready only after every line is ready.
+ * Compare-and-set on the previous line state prevents two devices from
+ * completing or advancing the same line concurrently.
+ */
+export async function updateItemPreparation(orderId, itemIndex, nextStatus, staff) {
+  const order = await Order.findById(orderId).lean();
+  if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+  if (order.status !== 'preparing') {
+    throw new AppError('ORDER_NOT_PREPARING', 'Accept and start this order before processing individual items', 409);
+  }
+  if (!order.items?.[itemIndex]) throw new AppError('ITEM_NOT_FOUND', 'Order item not found', 404);
+
+  const item = order.items[itemIndex];
+  const current = item.prepStatus || 'queued';
+  const allowed = {
+    queued: ['preparing'],
+    preparing: ['paused', 'ready'],
+    paused: ['preparing', 'ready'],
+    ready: []
+  };
+  if (current === nextStatus) return order;
+  if (!allowed[current]?.includes(nextStatus)) {
+    throw new AppError('INVALID_ITEM_TRANSITION', `Cannot move an item from "${current}" to "${nextStatus}"`, 409);
+  }
+
+  const path = `items.${itemIndex}.prepStatus`;
+  const filter = { _id: orderId, status: 'preparing' };
+  if (item.prepStatus == null) filter[path] = { $exists: false };
+  else filter[path] = current;
+
+  const now = new Date();
+  const set = { [path]: nextStatus };
+  if (nextStatus === 'preparing' && !item.startedAt) set[`items.${itemIndex}.startedAt`] = now;
+  if (nextStatus === 'preparing') set[`items.${itemIndex}.assignedTo`] = staff.id;
+  if (nextStatus === 'ready') set[`items.${itemIndex}.completedAt`] = now;
+
+  const updated = await Order.findOneAndUpdate(filter, {
+    $set: set,
+    $push: {
+      [`items.${itemIndex}.prepHistory`]: { status: nextStatus, at: now, by: staff.name, byRole: staff.role }
+    }
+  }, { new: true }).lean();
+
+  if (!updated) {
+    throw new AppError('ITEM_ALREADY_UPDATED', 'This item was updated on another device. Refresh the kitchen board.', 409);
+  }
+
+  let finalOrder = updated;
+  if (updated.items.every((line) => (line.prepStatus || 'queued') === 'ready')) {
+    finalOrder = await Order.findOneAndUpdate(
+      { _id: orderId, status: 'preparing', items: { $not: { $elemMatch: { prepStatus: { $ne: 'ready' } } } } },
+      {
+        $set: { status: 'ready' },
+        $push: { statusHistory: { status: 'ready', at: now, by: staff.name, byRole: staff.role } }
+      },
+      { new: true }
+    ).lean() || updated;
+    if (finalOrder.status === 'ready') {
+      emitOrderReady({ id: String(orderId), orderId: String(orderId), no: finalOrder.orderNumber, table: finalOrder.table });
+      await audit(staff, 'order.ready', 'Order', orderId, { status: 'preparing' }, { status: 'ready', completedBy: staff.name });
+    }
+  }
+
+  emitOrderUpdated({
+    id: String(orderId), orderId: String(orderId), no: finalOrder.orderNumber,
+    status: finalOrder.status, table: finalOrder.table, by: staff.name,
+    itemIndex, itemStatus: nextStatus
+  });
+  await audit(staff, `order.item.${nextStatus}`, 'Order', orderId,
+    { itemIndex, status: current, station: item.station },
+    { itemIndex, status: nextStatus, station: item.station });
+  emitStats(await getStats());
+  return finalOrder;
+}
+
 /** Record one full payment atomically with the order status and session totals. */
 export async function payOrder(orderId, method, staff) {
   const tx = await mongoose.startSession();

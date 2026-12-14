@@ -77,3 +77,22 @@ Run `npm ci`, `npm test`, `npm run lint`, then `npm run smoke:production`. The s
 MoMo is not provider-settled. Atlas backup/restore, concurrency, shared rate limiting, full end-to-end browser coverage and dependency remediation still require operational verification. Menu images must be assigned to the correct catalog items and tested after upload.
 
 Do not announce production readiness until every P0 gate is complete, P1 risks have owners and deadlines, a restore drill has passed, and the owner has signed off on payment and cash-handling procedures.
+
+
+## Implemented in the remaining-operations feature branch
+- Ingredient catalogue with units, current stock, reorder levels and weighted-average cost.
+- Supplier records and purchase orders with partial receiving; receipt updates ingredient stock, cost and movement ledger in a MongoDB transaction.
+- Ingredient stock adjustments, wastage, low-stock view, stock movement history and physical stocktake.
+- Menu-item recipe definitions and immutable recipe snapshots on order lines.
+- Recipe ingredient consumption is performed in the same MongoDB transaction as tracked menu-item stock when an order is accepted; eligible cancellation restores both and writes reversal movements.
+- Manager inventory UI is available under Inventory & purchasing, including ingredients, suppliers, purchases, movements, low-stock and recipe configuration.
+- Integration coverage added for inventory permissions, purchase receiving, wastage, stocktake, and recipe consumption/restoration.
+
+## Remaining release blockers after this implementation
+- Recipe units are currently explicit catalog units and recipe quantities; no automatic dimensional conversion (for example kg to g) is performed. Configure recipes in the ingredient's exact stored unit until unit conversion is implemented and tested.
+- Purchase order creation UI currently creates a simple single-line order; multi-line purchase APIs are supported but the manager UI needs a proper line-item editor and receipt discrepancy workflow.
+- Supplier spend, inventory valuation and purchase/stocktake CSV exports remain to be implemented.
+- Payment reconciliation, partial payments/refunds and provider-confirmed MoMo integration remain release blockers. Manual MoMo must not be represented as provider-settled.
+- Printer hardware routing, shift handover, chef workload analytics, persistent offline action queue, and full browser E2E coverage remain.
+- Backup/restore drill, production Atlas transaction verification, Cloudinary persistence after redeploy, and dependency vulnerability remediation require operational evidence.
+- Do not declare production-ready until these release blockers are resolved and the operator signs off.

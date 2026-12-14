@@ -1,45 +1,47 @@
+import mongoose from 'mongoose';
 import { MenuItem } from '../models/MenuItem.js';
 import { StockMovement } from '../models/StockMovement.js';
 import { invalidateMenuCache } from '../middleware/cache.js';
 import { emitMenuAvailability } from '../sockets/emitter.js';
 import { AppError } from '../utils/AppError.js';
+import { logger } from '../utils/logger.js';
 
 /**
- * Decrement stock using conditional atomic updates and persist an audit ledger.
- * If any item or ledger write fails, every quantity already changed is restored.
+ * Decrement stock and write its audit ledger in the same transaction.
+ * A stock shortage or ledger failure rolls back every item in the order.
  */
 export async function decrementStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
+  if (!tracked.length) return;
+
+  const tx = await mongoose.startSession();
   const changed = [];
-  const failed = [];
-
-  for (const item of tracked) {
-    const after = await MenuItem.findOneAndUpdate(
-      { _id: item.menuItem, stockQty: { $gte: item.quantity } },
-      { $inc: { stockQty: -item.quantity } },
-      { new: true }
-    ).select('stockQty isAvailable').lean();
-
-    if (!after) {
-      failed.push(item.nameSnapshot?.en || 'item');
-      continue;
-    }
-    changed.push({
-      item,
-      beforeQuantity: after.stockQty + item.quantity,
-      afterQuantity: after.stockQty
-    });
-  }
-
-  if (failed.length) {
-    for (const entry of changed) {
-      await MenuItem.updateOne({ _id: entry.item.menuItem }, { $inc: { stockQty: entry.item.quantity } });
-    }
-    throw new AppError('OUT_OF_STOCK', `Not enough stock for: ${failed.join(', ')}`, 409);
-  }
-
   try {
-    if (changed.length) {
+    await tx.withTransaction(async () => {
+      changed.length = 0;
+      const failed = [];
+      for (const item of tracked) {
+        const after = await MenuItem.findOneAndUpdate(
+          { _id: item.menuItem, stockQty: { $gte: item.quantity } },
+          { $inc: { stockQty: -item.quantity } },
+          { new: true, session: tx }
+        ).select('stockQty isAvailable').lean();
+
+        if (!after) {
+          failed.push(item.nameSnapshot?.en || 'item');
+          continue;
+        }
+        changed.push({
+          item,
+          beforeQuantity: after.stockQty + item.quantity,
+          afterQuantity: after.stockQty
+        });
+      }
+
+      if (failed.length) {
+        throw new AppError('OUT_OF_STOCK', `Not enough stock for: ${failed.join(', ')}`, 409);
+      }
+
       await StockMovement.insertMany(changed.map((entry) => ({
         menuItem: entry.item.menuItem,
         order: context.orderId || null,
@@ -49,65 +51,74 @@ export async function decrementStockForItems(items, context = {}) {
         afterQuantity: entry.afterQuantity,
         reason: 'Stock reserved when order was accepted',
         performedBy: context.staffId || null
-      })), { ordered: true });
-    }
-  } catch (err) {
-    for (const entry of changed) {
-      await MenuItem.updateOne({ _id: entry.item.menuItem }, { $inc: { stockQty: entry.item.quantity } });
-    }
-    throw err;
+      })), { session: tx, ordered: true });
+    });
+  } finally {
+    await tx.endSession();
   }
 
+  // Availability is a derived UI flag; stockQty itself is the authoritative gate.
   for (const entry of changed) {
     if (entry.afterQuantity <= 0) {
-      await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: false } });
+      try {
+        await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: false } });
+      } catch (err) {
+        logger.warn({ err, itemId: String(entry.item.menuItem) }, 'Could not refresh menu availability after stock decrement');
+      }
       invalidateMenuCache();
       emitMenuAvailability({ itemId: String(entry.item.menuItem), isAvailable: false });
     }
   }
 }
 
-/** Restore stock after an accepted/preparing order is cancelled. */
+/** Restore stock and record the reversal atomically after order cancellation. */
 export async function restoreStockForItems(items, context = {}) {
-  const changed = [];
-  for (const item of items) {
-    if (!item.menuItem || !item.trackStock) continue;
-    const after = await MenuItem.findOneAndUpdate(
-      { _id: item.menuItem },
-      { $inc: { stockQty: item.quantity } },
-      { new: true }
-    ).select('stockQty isAvailable').lean();
-    if (!after) continue;
-    changed.push({
-      item,
-      beforeQuantity: after.stockQty - item.quantity,
-      afterQuantity: after.stockQty
-    });
-  }
+  const tracked = items.filter((it) => it.menuItem && it.trackStock);
+  if (!tracked.length) return;
 
+  const tx = await mongoose.startSession();
+  const changed = [];
   try {
-    if (changed.length) {
-      await StockMovement.insertMany(changed.map((entry) => ({
-        menuItem: entry.item.menuItem,
-        order: context.orderId || null,
-        type: 'order_restore',
-        quantity: entry.item.quantity,
-        beforeQuantity: entry.beforeQuantity,
-        afterQuantity: entry.afterQuantity,
-        reason: context.reason || 'Stock restored after order cancellation',
-        performedBy: context.staffId || null
-      })), { ordered: true });
-    }
-  } catch (err) {
-    for (const entry of changed) {
-      await MenuItem.updateOne({ _id: entry.item.menuItem, stockQty: { $gte: entry.item.quantity } }, { $inc: { stockQty: -entry.item.quantity } });
-    }
-    throw err;
+    await tx.withTransaction(async () => {
+      changed.length = 0;
+      for (const item of tracked) {
+        const after = await MenuItem.findOneAndUpdate(
+          { _id: item.menuItem },
+          { $inc: { stockQty: item.quantity } },
+          { new: true, session: tx }
+        ).select('stockQty isAvailable').lean();
+        if (!after) continue;
+        changed.push({
+          item,
+          beforeQuantity: after.stockQty - item.quantity,
+          afterQuantity: after.stockQty
+        });
+      }
+
+      if (changed.length) {
+        await StockMovement.insertMany(changed.map((entry) => ({
+          menuItem: entry.item.menuItem,
+          order: context.orderId || null,
+          type: 'order_restore',
+          quantity: entry.item.quantity,
+          beforeQuantity: entry.beforeQuantity,
+          afterQuantity: entry.afterQuantity,
+          reason: context.reason || 'Stock restored after order cancellation',
+          performedBy: context.staffId || null
+        })), { session: tx, ordered: true });
+      }
+    });
+  } finally {
+    await tx.endSession();
   }
 
   for (const entry of changed) {
     if (entry.afterQuantity > 0) {
-      await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: true } });
+      try {
+        await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: true } });
+      } catch (err) {
+        logger.warn({ err, itemId: String(entry.item.menuItem) }, 'Could not refresh menu availability after stock restoration');
+      }
     }
     invalidateMenuCache();
     emitMenuAvailability({ itemId: String(entry.item.menuItem), isAvailable: entry.afterQuantity > 0 });

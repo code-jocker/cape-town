@@ -14,12 +14,15 @@ function goTo(role) {
   else location.href = homeFor(role);
 }
 
-// Already signed in? Skip the form.
-api('/api/auth/me')
-  .then((me) => goTo(me.role))
-  .catch(() => {
-    /* not logged in — show the form */
-  });
+// Do not bounce back to a protected dashboard immediately after logout,
+// even if a browser delays applying the cookie-expiry response.
+if (params.get('loggedOut') !== '1') {
+  api('/api/auth/me')
+    .then((me) => goTo(me.role))
+    .catch(() => {
+      /* not logged in — show the form */
+    });
+}
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -32,12 +35,14 @@ form.addEventListener('submit', async (e) => {
     return;
   }
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   btn.textContent = 'Signing in…';
   try {
     const me = await api('/api/auth/login', { method: 'POST', body: { username, password } });
     goTo(me.role);
   } catch (err) {
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
     btn.textContent = 'Sign in';
     if (err instanceof ApiError && err.code === 'ACCOUNT_LOCKED') errBox.textContent = err.message;
     else errBox.textContent = 'Wrong username or password.';

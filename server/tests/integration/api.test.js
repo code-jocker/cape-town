@@ -284,6 +284,24 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(history.status, 200);
     assert.equal(history.body.data.total, 3);
     assert.equal(history.body.data.rows[0].type, 'manual_adjustment');
+
+    const cancelOrder = await request(app)
+      .post('/api/public/orders')
+      .set('x-table-token', tokenA)
+      .send({ items: [{ menuItemId: String(simpleItem._id), quantity: 1 }], idempotencyKey: `itest-stock-restore-${Date.now()}` });
+    assert.equal(cancelOrder.status, 201);
+    const cancelId = cancelOrder.body.data.order.id;
+    const accept = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'accepted' });
+    assert.equal(accept.status, 200);
+    const preparing = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'preparing' });
+    assert.equal(preparing.status, 200);
+    const cancelled = await request(app).post(`/api/orders/${cancelId}/cancel`).set('Cookie', cookies.manager).send({ reason: 'Customer changed their mind' });
+    assert.equal(cancelled.status, 200);
+    const restored = await MenuItem.findById(simpleItem._id).lean();
+    assert.equal(restored.stockQty, 5);
+    const finalMovements = await StockMovement.find({ menuItem: simpleItem._id }).lean();
+    assert.ok(finalMovements.some((movement) => movement.type === 'order_restore'));
+    assert.equal(finalMovements.length, 5);
   });
 
   await t.test('another table cannot read this order or bill (session isolation)', async () => {

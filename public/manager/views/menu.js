@@ -257,8 +257,9 @@ function itemEditor(item) {
       const res = await fetch(apiUrl('/api/upload/image'), { method: 'POST', body: fd, credentials: 'include' });
       const json = await res.json();
       if (!json.ok) throw new Error((json.error && json.error.message) || 'Upload failed');
-      image = json.data;
+      image = { ...json.data, source: 'upload' };
       setPreview(image.thumbUrl);
+      imageCredit.textContent = '';
       toast('Image uploaded');
     } catch (err) {
       toast(err.message);
@@ -339,8 +340,9 @@ function itemEditor(item) {
     const selected = cloudinaryPhotos.find(([id]) => id === cloudinaryLibrary.value);
     if (!selected) return toast('Choose a photo first');
     const url = `https://res.cloudinary.com/dhzb3n6s8/image/upload/f_auto,q_auto,w_900,c_limit/${selected[0]}.jpg`;
-    image = { url, thumbUrl: url, storage: 'cloudinary' };
+    image = { url, thumbUrl: url, storage: 'cloudinary', source: 'cloudinary' };
     setPreview(url);
+    imageCredit.textContent = '';
     toast('Cloudinary photo selected. Save the menu item to apply it.');
   });
 
@@ -353,8 +355,9 @@ function itemEditor(item) {
     importImageBtn.disabled = true;
     try {
       const data = await api('/api/upload/image/url', { method: 'POST', body: { url } });
-      image = data;
+      image = { ...data, source: url.includes('pixabay') ? 'pixabay' : (url.includes('cloudinary') ? 'cloudinary' : undefined) };
       setPreview(image.thumbUrl);
+      imageCredit.textContent = '';
       toast('Image imported and optimized');
     } catch (err) {
       toast(err.message || 'Image import failed');

@@ -10,18 +10,9 @@ jobs:
     name: Lint & test (Node 20)
     runs-on: ubuntu-latest
 
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
-          --health-interval 10s --health-timeout 5s --health-retries 5
-
     env:
       # The integration suite connects here and drops/reseeds a throwaway db.
-      TEST_MONGODB_URI: mongodb://127.0.0.1:27017/elite-paradize-test
+      TEST_MONGODB_URI: mongodb://127.0.0.1:27017/elite-paradize-test?replicaSet=rs0
 
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +21,21 @@ jobs:
         with:
           node-version: 20
           cache: npm
+
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name mongo-test -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for i in {1..30}; do
+            if docker exec mongo-test mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep -q 1; then break; fi
+            sleep 2
+          done
+          docker exec mongo-test mongosh --quiet --eval 'rs.initiate()'
+          for i in {1..30}; do
+            if docker exec mongo-test mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then exit 0; fi
+            sleep 2
+          done
+          echo 'MongoDB replica set did not become primary' >&2
+          exit 1
 
       - name: Install dependencies
         run: npm ci

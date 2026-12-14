@@ -44,12 +44,12 @@ export async function refreshSessionTotals(sessionId) {
   return { totalAmount, paymentStatus };
 }
 
-export async function closeSession(sessionId, staff, { force = false } = {}) {
+export async function closeSession(sessionId, staff) {
   const session = await TableSession.findOne({ _id: sessionId }).lean();
   if (!session) throw new AppError('SESSION_NOT_FOUND', 'Session not found', 404);
   if (session.status === 'closed') return session;
 
-  if (!force) {
+  {
     const unpaid = await Order.countDocuments({
       session: sessionId,
       status: { $nin: ['paid', 'cancelled'] },
@@ -83,7 +83,7 @@ export async function autoCloseIdleSessions(hours) {
   let closed = 0;
   for (const s of idle) {
     try {
-      await closeSession(s._id, { name: 'auto-close' }, { force: true });
+      await closeSession(s._id, { name: 'auto-close' });
       closed++;
     } catch {
       /* keep closing the rest */

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 
-/** Parse a Cookie header into an object. No deps needed. */
 export function parseCookies(header = '') {
   const out = {};
   for (const part of header.split(';')) {
@@ -17,7 +16,7 @@ export function authCookieOptions(isProd, maxAgeMs) {
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'lax',
+    sameSite: isProd ? 'none' : 'lax',
     path: '/',
     maxAge: maxAgeMs
   };

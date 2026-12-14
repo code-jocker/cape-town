@@ -2,7 +2,7 @@
  * Version bump forces clients to discard stale frontend modules and fetch the
  * current API routing code after a Hosting deployment.
  */
-const VERSION = 'ep-v5';
+const VERSION = 'ep-v6';
 const STATIC = `${VERSION}-static`;
 const RUNTIME = `${VERSION}-runtime`;
 

@@ -104,6 +104,14 @@ function drawCats(list) {
   delegate(list, 'click', '[data-cat-edit]', (e, b) => categoryEditor(categories.find((c) => String(c._id) === b.dataset.catEdit)));
 }
 
+function createMenuThumbnail(path) {
+  const img = el('img', { class: 'thumb', src: assetUrl(path), alt: '', loading: 'lazy', decoding: 'async' });
+  img.addEventListener('error', () => {
+    img.replaceWith(el('div', { class: 'thumb image-unavailable', text: 'Image unavailable' }));
+  }, { once: true });
+  return img;
+}
+
 function drawItems(list) {
   list.innerHTML = '';
   if (!items.length) {
@@ -122,7 +130,7 @@ function drawItems(list) {
       el(
         'tr',
         {},
-        el('td', {}, (i.image && i.image.thumbUrl) ? el('img', { class: 'thumb', src: assetUrl(i.image.thumbUrl), alt: '' }) : el('div', { class: 'thumb' })),
+        el('td', {}, (i.image && (i.image.thumbUrl || i.image.url)) ? createMenuThumbnail(i.image.thumbUrl || i.image.url) : el('div', { class: 'thumb' })),
         el('td', { text: (i.name && i.name.en) || '' }),
         el('td', { text: catName(i.category) }),
         el('td', { text: money(i.price, currency) }),
@@ -214,7 +222,11 @@ function itemEditor(item) {
   const previewWrap = el('div', { class: 'image-preview-wrap' });
   const setPreview = (src) => {
     previewWrap.replaceChildren();
-    if (src) previewWrap.append(el('img', { class: 'thumb', src: assetUrl(src), style: 'width:80px;height:80px;object-fit:cover', alt: '' }));
+    if (src) {
+      const preview = el('img', { class: 'thumb', src: assetUrl(src), style: 'width:80px;height:80px;object-fit:cover;background:#fff', alt: 'Menu item image preview', loading: 'lazy', decoding: 'async' });
+      preview.addEventListener('error', () => { preview.replaceWith(el('div', { class: 'thumb image-unavailable', style: 'width:80px;height:80px', text: 'Unavailable' })); }, { once: true });
+      previewWrap.append(preview);
+    }
     else previewWrap.append(el('div', { class: 'thumb', style: 'width:80px;height:80px' }));
   };
   setPreview(image.thumbUrl);

@@ -74,7 +74,8 @@ async function buildItemSnapshots(rawItems) {
       note: (raw.note || '').slice(0, 200),
       allergens: Array.isArray(item.allergens) ? item.allergens : [],
       station: item.station,
-      trackStock: item.trackStock === true
+      trackStock: item.trackStock === true,
+      recipeIngredients: (item.recipeIngredients || []).map((r) => ({ ingredient: r.ingredient, quantity: r.quantity }))
     });
   }
   return snapshots;

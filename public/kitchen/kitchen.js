@@ -365,7 +365,8 @@ async function boot() {
   on('order:ready', () => scheduleRefresh());
   setOnReconnect(refresh);
 
-  await connectSocket({ mode: 'staff', onReady: refresh });
+  connectSocket({ mode: 'staff', onReady: refresh })
+    .catch(() => toast('Live updates unavailable. Kitchen polling remains active.'));
 }
 
 boot();

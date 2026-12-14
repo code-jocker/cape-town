@@ -14,7 +14,7 @@ import { logger } from '../utils/logger.js';
  */
 export async function decrementStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
-  if (!tracked.length) return;
+  if (!tracked.length && !items.some((it) => (it.recipeIngredients || []).length)) return;
 
   const tx = await mongoose.startSession();
   const changed = [];
@@ -135,7 +135,7 @@ export async function restoreStockForItems(items, context = {}) {
           { $inc: { currentStock: entry.quantity } }, { new: true, session: tx }).select('currentStock averageUnitCost').lean();
         if (!ingredient) continue;
         await IngredientMovement.create([{
-          ingredient: entry.ingredient, type: 'adjustment', quantity: entry.quantity,
+          ingredient: entry.ingredient, type: 'recipe_restore', quantity: entry.quantity,
           beforeQuantity: ingredient.currentStock - entry.quantity, afterQuantity: ingredient.currentStock,
           unitCost: ingredient.averageUnitCost, reference: String(context.orderId || ''),
           reason: context.reason || 'Recipe ingredients restored after order cancellation', performedBy: context.staffId || null

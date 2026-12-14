@@ -37,6 +37,8 @@ const { MenuItem } = await import('../../models/MenuItem.js');
 const { Settings } = await import('../../models/Settings.js');
 const { TableSession } = await import('../../models/TableSession.js');
 const { StockMovement } = await import('../../models/StockMovement.js');
+const { Ingredient } = await import('../../models/Ingredient.js');
+const { IngredientMovement } = await import('../../models/IngredientMovement.js');
 
 let app;
 let tokenA; // table 1 QR token
@@ -401,6 +403,8 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(history.body.data.total, 3);
     assert.equal(history.body.data.rows[0].type, 'manual_adjustment');
 
+    const recipeIngredient = await Ingredient.create({ name: 'Recipe test salt', unit: 'g', currentStock: 10, reorderLevel: 1 });
+    await MenuItem.updateOne({ _id: simpleItem._id }, { $set: { recipeIngredients: [{ ingredient: recipeIngredient._id, quantity: 2 }] } });
     const cancelOrder = await request(app)
       .post('/api/public/orders')
       .set('x-table-token', tokenA)
@@ -409,12 +413,17 @@ test('integration: API contract end to end', async (t) => {
     const cancelId = cancelOrder.body.data.order.id;
     const accept = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'accepted' });
     assert.equal(accept.status, 200);
+    assert.equal((await Ingredient.findById(recipeIngredient._id).lean()).currentStock, 8);
     const preparing = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'preparing' });
     assert.equal(preparing.status, 200);
     const cancelled = await request(app).post(`/api/orders/${cancelId}/cancel`).set('Cookie', cookies.manager).send({ reason: 'Customer changed their mind' });
     assert.equal(cancelled.status, 200);
     const restored = await MenuItem.findById(simpleItem._id).lean();
     assert.equal(restored.stockQty, 5);
+    assert.equal((await Ingredient.findById(recipeIngredient._id).lean()).currentStock, 10);
+    const recipeMovements = await IngredientMovement.find({ ingredient: recipeIngredient._id }).lean();
+    assert.ok(recipeMovements.some((movement) => movement.type === 'recipe_consumption'));
+    assert.ok(recipeMovements.some((movement) => movement.type === 'recipe_restore'));
     const finalMovements = await StockMovement.find({ menuItem: simpleItem._id }).lean();
     assert.ok(finalMovements.some((movement) => movement.type === 'order_restore'));
     assert.equal(finalMovements.length, 5);

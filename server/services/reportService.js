@@ -15,7 +15,7 @@ export async function salesReport({ from, to, group = 'day' }) {
   const { start, end } = range({ from, to });
   const fmts = { day: '%Y-%m-%d', week: '%G-W%V', month: '%Y-%m' };
   const rows = await Order.aggregate([
-    { $match: { createdAt: { $gte: start, $lte: end }, status: { $ne: 'cancelled' } } },
+    { $match: { createdAt: { $gte: start, $lte: end }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
     {
       $group: {
         _id: { $dateToString: { format: fmts[group] || fmts.day, date: '$createdAt', timezone: TZ } },
@@ -36,7 +36,7 @@ export async function salesReport({ from, to, group = 'day' }) {
 export async function topItemsReport({ from, to, limit = 10 }) {
   const { start, end } = range({ from, to });
   const rows = await Order.aggregate([
-    { $match: { createdAt: { $gte: start, $lte: end }, status: { $ne: 'cancelled' } } },
+    { $match: { createdAt: { $gte: start, $lte: end }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
     { $unwind: '$items' },
     {
       $group: {
@@ -57,7 +57,7 @@ export async function topItemsReport({ from, to, limit = 10 }) {
 export async function categoryRevenue({ from, to }) {
   const { start, end } = range({ from, to });
   const rows = await Order.aggregate([
-    { $match: { createdAt: { $gte: start, $lte: end }, status: { $ne: 'cancelled' } } },
+    { $match: { createdAt: { $gte: start, $lte: end }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
     { $unwind: '$items' },
     {
       $lookup: {
@@ -223,7 +223,7 @@ export async function ordersCsv({ from, to }) {
 export async function refreshPopularTags() {
   const since = new Date(Date.now() - 14 * 86400_000);
   const top = await Order.aggregate([
-    { $match: { createdAt: { $gte: since }, status: { $ne: 'cancelled' } } },
+    { $match: { createdAt: { $gte: since }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
     { $unwind: '$items' },
     { $group: { _id: '$items.menuItem', qty: { $sum: '$items.quantity' } } },
     { $sort: { qty: -1 } },

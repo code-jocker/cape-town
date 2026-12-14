@@ -364,11 +364,14 @@ export async function paySession(sessionId, method, staff) {
       }
 
       const totalAmount = allOrders.reduce((sum, order) => sum + order.total, 0);
-      await TableSession.updateOne(
+      const sessionUpdate = await TableSession.updateOne(
         { _id: sessionId, status: 'open' },
         { $set: { totalAmount, paymentStatus: 'paid', lastActivityAt: now } },
         { session: tx }
       );
+      if (sessionUpdate.matchedCount !== 1) {
+        throw new AppError('SESSION_CLOSED', 'The table session changed while payment was being recorded. No payment was recorded.', 409);
+      }
       paidOrders = unpaid.map((order) => ({ ...order, status: 'paid', paymentStatus: 'paid', paymentMethod: method }));
       result = { amount, totalAmount, paymentStatus: 'paid' };
     });

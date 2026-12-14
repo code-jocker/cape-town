@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="stylesheet" href="/shared/base.css" />
     <link rel="stylesheet" href="/kitchen/kitchen.css" />
-    <link rel="stylesheet" href="/kitchen/mobile.css?v=20261214-1" />
+    <link rel="stylesheet" href="/kitchen/mobile.css?v=20261214-2" />
   </head>
   <body class="kitchen-body">
     <header class="k-head">
@@ -30,6 +30,8 @@
       </div>
     </header>
     <div class="k-summary" id="k-summary"></div>
+    <div class="k-live-status"><span id="k-connection">● Connecting</span><span id="k-sync">Not synchronized</span><button class="btn btn-ghost btn-sm" id="k-retry" type="button">Retry sync</button></div>
+    <div class="k-load-error" id="k-load-error" role="status" hidden></div>
     <main class="board" id="board">
       <section class="col" data-col="new"><h2 class="col-title new">NEW <span class="count" data-count="new">0</span></h2><div class="col-body" data-body="new"></div></section>
       <section class="col" data-col="preparing"><h2 class="col-title preparing">PREPARING <span class="count" data-count="preparing">0</span></h2><div class="col-body" data-body="preparing"></div></section>

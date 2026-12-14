@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 const movementSchema = new Schema({
   ingredient: { type: Schema.Types.ObjectId, ref: 'Ingredient', required: true, index: true },
-  type: { type: String, enum: ['opening','purchase','adjustment','wastage','recipe_consumption','stocktake'], required: true },
+  type: { type: String, enum: ['opening','purchase','adjustment','wastage','recipe_consumption','recipe_restore','stocktake'], required: true },
   quantity: { type: Number, required: true, min: 0.000001 },
   beforeQuantity: { type: Number, required: true, min: 0 },
   afterQuantity: { type: Number, required: true, min: 0 },

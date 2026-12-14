@@ -261,52 +261,71 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   return updated;
 }
 
-/** Record one full payment for a served order. Duplicate concurrent payments are blocked by the unique payment-order index. */
+/** Record one full payment atomically with the order status and session totals. */
 export async function payOrder(orderId, method, staff) {
-  let order = await Order.findById(orderId).lean();
-  if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
-  if (order.status === 'cancelled') throw new AppError('ORDER_CANCELLED', 'Cannot pay a cancelled order', 409);
-  if (order.paymentStatus === 'paid') throw new AppError('ALREADY_PAID', 'Order is already paid', 409);
-
-  if (order.status === 'ready') {
-    await transitionOrder(orderId, 'served', staff);
-    order = await Order.findById(orderId).lean();
-  }
-  if (order.status !== 'served') {
-    throw new AppError('NOT_SERVED', 'Order must be served before payment', 409);
-  }
-
-  let payment;
+  const tx = await mongoose.startSession();
+  let updated;
+  let paymentAmount = 0;
+  let sessionId = null;
   try {
-    payment = await Payment.create({
-      session: order.session,
-      orders: [order._id],
-      amount: order.total,
-      method,
-      receivedBy: staff.id
+    await tx.withTransaction(async () => {
+      const order = await Order.findById(orderId).session(tx).lean();
+      if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+      if (order.status === 'cancelled') throw new AppError('ORDER_CANCELLED', 'Cannot pay a cancelled order', 409);
+      if (order.paymentStatus === 'paid') throw new AppError('ALREADY_PAID', 'Order is already paid', 409);
+      if (!['ready', 'served'].includes(order.status)) {
+        throw new AppError('NOT_SERVED', 'Order must be ready or served before payment', 409);
+      }
+
+      const now = new Date();
+      const history = [];
+      if (order.status === 'ready') {
+        history.push({ status: 'served', at: now, by: staff.name, byRole: staff.role });
+      }
+      history.push({ status: 'paid', at: now, by: staff.name, byRole: staff.role });
+
+      await Payment.create([{
+        session: order.session,
+        orders: [order._id],
+        amount: order.total,
+        method,
+        receivedBy: staff.id
+      }], { session: tx });
+
+      updated = await Order.findOneAndUpdate(
+        { _id: orderId, status: order.status, paymentStatus: { $ne: 'paid' } },
+        {
+          $set: { status: 'paid', paymentStatus: 'paid', paymentMethod: method },
+          $push: { statusHistory: { $each: history } }
+        },
+        { new: true, session: tx }
+      ).lean();
+      if (!updated) {
+        throw new AppError('PAYMENT_CONFLICT', 'The order changed while payment was being recorded. No payment was recorded.', 409);
+      }
+
+      await refreshSessionTotals(order.session, tx);
+      paymentAmount = order.total;
+      sessionId = order.session;
     });
   } catch (err) {
-    if (err.code === 11000) throw new AppError('ALREADY_PAID', 'A payment has already been recorded for this order', 409);
+    if (err?.code === 11000) {
+      throw new AppError('ALREADY_PAID', 'A payment has already been recorded for this order', 409);
+    }
     throw err;
+  } finally {
+    await tx.endSession();
   }
 
-  const updated = await Order.findOneAndUpdate(
-    { _id: orderId, status: 'served', paymentStatus: { $ne: 'paid' } },
-    {
-      $set: { status: 'paid', paymentStatus: 'paid', paymentMethod: method },
-      $push: { statusHistory: { status: 'paid', at: new Date(), by: staff.name, byRole: staff.role } }
-    },
-    { new: true }
-  ).lean();
-
-  if (!updated) {
-    await Payment.deleteOne({ _id: payment._id });
-    throw new AppError('ORDER_ALREADY_UPDATED', 'The order changed while payment was being recorded; refresh and try again', 409);
-  }
-
-  await refreshSessionTotals(order.session);
-  await audit(staff, 'order.paid', 'Order', orderId, { status: 'served', paymentStatus: 'unpaid' }, { status: 'paid', paymentStatus: 'paid', method, amount: order.total });
-  emitOrderUpdated({ id: String(updated._id), orderId: String(updated._id), no: updated.orderNumber, status: 'paid', table: updated.table, by: staff.name });
+  await audit(staff, 'order.paid', 'Order', updated._id, null, { method, amount: paymentAmount });
+  emitOrderUpdated({
+    id: String(updated._id),
+    orderId: String(updated._id),
+    no: updated.orderNumber,
+    status: 'paid',
+    table: updated.table,
+    by: staff.name
+  });
   emitStats(await getStats());
   return updated;
 }

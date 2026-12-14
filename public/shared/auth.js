@@ -6,18 +6,18 @@
 import { api, setOnUnauthorized } from './api.js';
 
 let me = null;
+let logoutPromise = null;
 
 /** Redirect unauthenticated staff to the login page (once). */
 export function installAuthRedirect() {
   setOnUnauthorized(() => {
     const back = encodeURIComponent(location.pathname + location.search);
-    if (!location.pathname.endsWith('/login.html')) location.href = `/login.html?next=${back}`;
+    if (!location.pathname.endsWith('/login.html')) location.replace(`/login.html?next=${back}`);
   });
 }
 
 /**
- * Resolve the current staff member. Redirects to /login.html when the cookie
- * is missing/expired, or when the role is not allowed on this page.
+ * Resolve the current staff member. Redirects unauthenticated staff to login.
  * @param {string[]} [roles] allowed roles; omit to allow any staff
  * @returns {Promise<{id,name,role}>}
  */
@@ -27,8 +27,8 @@ export async function requireStaff(roles) {
     me = await api('/api/auth/me');
   } catch (e) {
     const back = encodeURIComponent(location.pathname + location.search);
-    location.href = `/login.html?next=${back}`;
-    return new Promise(() => {}); // never resolves; page is navigating away
+    location.replace(`/login.html?next=${back}`);
+    return new Promise(() => {});
   }
   if (roles && roles.length && !roles.includes(me.role)) {
     document.body.innerHTML = '';
@@ -57,11 +57,25 @@ export function homeFor(role) {
   return '/manager/';
 }
 
-export async function logout() {
-  try {
-    await api('/api/auth/logout', { method: 'POST' });
-  } catch (e) {
-    /* ignore */
+/** End the server cookie session before returning to a clean login screen. */
+export function logout() {
+  if (logoutPromise) return logoutPromise;
+  me = null;
+  const button = document.querySelector('#logout');
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Signing out…';
+    button.setAttribute('aria-busy', 'true');
   }
-  location.href = '/login.html';
+  logoutPromise = (async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST', timeout: 8000 });
+    } catch (error) {
+      // Always leave the protected UI. The server-side expiry response is
+      // authoritative; the login page will not auto-redirect on this visit.
+    } finally {
+      location.replace('/login.html?loggedOut=1');
+    }
+  })();
+  return logoutPromise;
 }

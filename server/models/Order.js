@@ -71,6 +71,7 @@ const orderSchema = new Schema(
     tax: { type: Number, default: 0, min: 0 },
     serviceCharge: { type: Number, default: 0, min: 0 },
     total: { type: Number, required: true, min: 0 },
+    priority: { type: String, enum: ['normal', 'urgent', 'vip'], default: 'normal', index: true },
     status: {
       type: String,
       enum: ORDER_STATUSES,

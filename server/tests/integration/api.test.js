@@ -215,7 +215,7 @@ test('integration: API contract end to end', async (t) => {
   await t.test('kitchen stations complete items independently before order is ready', async () => {
     const created = await request(app)
       .post('/api/public/orders')
-      .set('x-table-token', tokenA)
+      .set('x-table-token', tokenB)
       .send({
         items: [
           { menuItemId: String(simpleItem._id), quantity: 1 },

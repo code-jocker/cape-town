@@ -93,14 +93,16 @@ async function persistImage(req, res) {
 /** POST /api/upload/image — multipart 'image', validated and converted to WebP. */
 export const uploadImage = asyncWrap(persistImage);
 
-/** Download a selected Pixabay image and persist an optimized copy. */
+/** Download a selected approved CDN image and persist an optimized copy. */
 export const downloadImage = asyncWrap(async (req, res) => {
   let parsed;
   try { parsed = new URL(req.body?.url); } catch {
     throw new AppError('INVALID_IMAGE_URL', 'A valid image URL is required', 422);
   }
-  if (parsed.protocol !== 'https:' || parsed.hostname !== 'cdn.pixabay.com' || parsed.username || parsed.password) {
-    throw new AppError('IMAGE_HOST_NOT_ALLOWED', 'Only HTTPS Pixabay CDN image URLs are accepted', 422);
+  const allowedImageHost = parsed.hostname === 'cdn.pixabay.com' || parsed.hostname === 'res.cloudinary.com';
+  const cloudinaryImagePath = parsed.hostname !== 'res.cloudinary.com' || /\/image\/upload\//.test(parsed.pathname);
+  if (parsed.protocol !== 'https:' || !allowedImageHost || !cloudinaryImagePath || parsed.username || parsed.password) {
+    throw new AppError('IMAGE_HOST_NOT_ALLOWED', 'Only HTTPS Pixabay CDN or public Cloudinary image URLs are accepted', 422);
   }
 
   let response;

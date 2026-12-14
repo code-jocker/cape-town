@@ -82,12 +82,12 @@ export const searchWikimediaImages = asyncWrap(async (req, res) => {
   const url = new URL(WIKIMEDIA_API);
   url.search = new URLSearchParams({
     action: 'query', generator: 'search', gsrsearch: query, gsrnamespace: '6', gsrlimit: '12',
-    prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '1200', format: 'json', formatversion: '2'
+    prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: '1200', format: 'json', formatversion: '2'
   }).toString();
   let response;
   try {
     response = await fetch(url, {
-      headers: { 'User-Agent': 'CapeTownRestaurantMenu/1.0 (Wikimedia Commons image search; contact: support@capetown.example)', Accept: 'application/json' },
+      headers: { 'User-Agent': 'CapeTownMenuImageSearch/1.0 (MediaWiki Action API)', Accept: 'application/json' },
       signal: globalThis.AbortSignal.timeout(10000)
     });
   } catch {

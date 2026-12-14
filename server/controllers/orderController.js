@@ -90,3 +90,22 @@ export const pay = asyncWrap(async (req, res) => {
 export const liveStats = asyncWrap(async (req, res) => {
   res.json({ ok: true, data: await getStats() });
 });
+
+/** GET /api/orders/feedback — manager-only guest rating inbox. */
+export const listFeedback = asyncWrap(async (req, res) => {
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+  const [rows, totals] = await Promise.all([
+    Order.find({ 'feedback.rating': { $gte: 1, $lte: 5 } })
+      .sort({ 'feedback.createdAt': -1 })
+      .limit(limit)
+      .select('orderNumber table total status feedback')
+      .populate('table', 'number label')
+      .lean(),
+    Order.aggregate([
+      { $match: { 'feedback.rating': { $gte: 1, $lte: 5 } } },
+      { $group: { _id: null, total: { $sum: 1 }, averageRating: { $avg: '$feedback.rating' }, fiveStar: { $sum: { $cond: [{ $eq: ['$feedback.rating', 5] }, 1, 0] } }, lowRatings: { $sum: { $cond: [{ $lte: ['$feedback.rating', 2] }, 1, 0] } } } }
+    ])
+  ]);
+  const summary = totals[0] || { total: 0, averageRating: 0, fiveStar: 0, lowRatings: 0 };
+  res.json({ ok: true, data: { rows, ...summary } });
+});

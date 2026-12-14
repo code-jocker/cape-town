@@ -1,5 +1,5 @@
 import { $, el, delegate } from '../../shared/dom.js';
-import { api } from '../../shared/api.js';
+import { api, apiUrl, assetUrl } from '../../shared/api.js';
 import { money } from '../../shared/format.js';
 import { openModal, closeModal, field, toast, confirmAction } from '../ui.js';
 
@@ -122,7 +122,7 @@ function drawItems(list) {
       el(
         'tr',
         {},
-        el('td', {}, (i.image && i.image.thumbUrl) ? el('img', { class: 'thumb', src: i.image.thumbUrl, alt: '' }) : el('div', { class: 'thumb' })),
+        el('td', {}, (i.image && i.image.thumbUrl) ? el('img', { class: 'thumb', src: assetUrl(i.image.thumbUrl), alt: '' }) : el('div', { class: 'thumb' })),
         el('td', { text: (i.name && i.name.en) || '' }),
         el('td', { text: catName(i.category) }),
         el('td', { text: money(i.price, currency) }),
@@ -211,21 +211,46 @@ function itemEditor(item) {
 
   // image
   let image = (item && item.image) ? { ...item.image } : { url: '', thumbUrl: '' };
-  const preview = image.thumbUrl ? el('img', { class: 'thumb', src: image.thumbUrl, style: 'width:80px;height:80px', alt: '' }) : el('div', { class: 'thumb', style: 'width:80px;height:80px' });
+  const previewWrap = el('div', { class: 'image-preview-wrap' });
+  const setPreview = (src) => {
+    previewWrap.replaceChildren();
+    if (src) previewWrap.append(el('img', { class: 'thumb', src: assetUrl(src), style: 'width:80px;height:80px;object-fit:cover', alt: '' }));
+    else previewWrap.append(el('div', { class: 'thumb', style: 'width:80px;height:80px' }));
+  };
+  setPreview(image.thumbUrl);
   const file = el('input', { type: 'file', accept: 'image/*' });
   file.addEventListener('change', async () => {
     if (!file.files[0]) return;
     const fd = new FormData();
     fd.append('image', file.files[0]);
     try {
-      const res = await fetch('/api/upload/image', { method: 'POST', body: fd, credentials: 'include' });
+      const res = await fetch(apiUrl('/api/upload/image'), { method: 'POST', body: fd, credentials: 'include' });
       const json = await res.json();
       if (!json.ok) throw new Error((json.error && json.error.message) || 'Upload failed');
       image = json.data;
-      preview.src = image.thumbUrl;
+      setPreview(image.thumbUrl);
       toast('Image uploaded');
     } catch (err) {
       toast(err.message);
+    }
+  });
+
+  // Import a Pixabay CDN image URL and store a local optimized copy.
+  const remoteImageUrl = el('input', { class: 'input', placeholder: 'Paste a Pixabay image URL…' });
+  const importImageBtn = el('button', { class: 'btn btn-ghost btn-sm', text: 'Import image URL' });
+  importImageBtn.addEventListener('click', async () => {
+    const url = remoteImageUrl.value.trim();
+    if (!url) return toast('Paste a Pixabay image URL first');
+    importImageBtn.disabled = true;
+    try {
+      const data = await api('/api/upload/image/url', { method: 'POST', body: { url } });
+      image = data;
+      setPreview(image.thumbUrl);
+      toast('Image imported and optimized');
+    } catch (err) {
+      toast(err.message || 'Image import failed');
+    } finally {
+      importImageBtn.disabled = false;
     }
   });
 
@@ -282,7 +307,7 @@ function itemEditor(item) {
     field('Available from', f.from),
     field('Available to', f.to),
     field('Tags (comma sep)', f.tags, { full: true }),
-    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center' }, preview, file),
+    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, file, remoteImageUrl, importImageBtn),
     el('label', { class: 'form-field' }, el('span', { text: 'Is available' }), f.available),
     el('label', { class: 'form-field' }, el('span', { text: 'Track stock' }), f.trackStock),
     field('Stock qty', f.stockQty),

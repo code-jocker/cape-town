@@ -12,6 +12,22 @@ export class ApiError extends Error {
 }
 
 export const API_BASE_URL = (window.CAPE_TOWN_API_URL || 'https://cape-town-backend.onrender.com').replace(/\/$/, '');
+
+export function apiUrl(path) {
+  if (!path) return API_BASE_URL;
+  if (/^https?:\/\//i.test(path)) return path;
+  return API_BASE_URL + (path.startsWith('/') ? path : '/' + path);
+}
+
+export function assetUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  // Uploaded images live on the API host; app-shell assets remain on Firebase.
+  if (path.startsWith('/uploads/')) return apiUrl(path);
+  return path;
+}
+export const imgUrl = assetUrl;
+
 let authCookieBased = true;
 let onUnauthorized = null;
 const defaultHeaders = {};
@@ -27,7 +43,7 @@ async function rawRequest(path, { method = 'GET', body, headers = {}, timeout = 
   const timer = controller ? setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout) : setTimeout(() => {}, 0);
   if (signal && controller) signal.addEventListener('abort', () => controller.abort(), { once: true });
   try {
-    const url = /^https?:\/\//i.test(path) ? path : API_BASE_URL + (path.startsWith('/') ? path : '/' + path);
+    const url = apiUrl(path);
     const res = await fetch(url, {
       method,
       headers: { ...defaultHeaders, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },

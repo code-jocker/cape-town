@@ -194,6 +194,10 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   }
   if (current === nextStatus) return order; // idempotent repeat
 
+  if (nextStatus === 'ready' && !order.items.every((item) => item.prepStatus === 'ready')) {
+    throw new AppError('ITEMS_NOT_READY', 'Every kitchen, bar and dessert item must be marked ready before the order can be completed', 409);
+  }
+
   if (!TRANSITIONS[current]?.includes(nextStatus)) {
     throw new AppError('INVALID_TRANSITION', `Cannot move an order from “${current}” to “${nextStatus}”`, 409);
   }

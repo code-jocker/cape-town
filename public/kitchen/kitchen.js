@@ -45,9 +45,14 @@ async function refresh() {
   const sequence = ++state.refreshSequence;
   if (!state.loadedOnce) { state.loading = true; renderConnection(); }
   try {
-    const data = await api('/api/orders?status=active&limit=100&page=1');
+    const firstPage = await api('/api/orders?status=active&limit=100&page=1');
+    const allOrders = [...(firstPage.orders || [])];
+    for (let page = 2; page <= Math.min(firstPage.pages || 1, 20); page += 1) {
+      const nextPage = await api('/api/orders?status=active&limit=100&page=' + page);
+      allOrders.push(...(nextPage.orders || []));
+    }
     if (sequence !== state.refreshSequence) return;
-    const incoming = new Map((data.orders || []).map((o) => [String(o._id), o]));
+    const incoming = new Map(allOrders.map((o) => [String(o._id), o]));
     if (state.loadedOnce) {
       for (const [id, order] of incoming) {
         if (!state.orders.has(id) && order.status === 'pending' && !state.notifiedOrders.has(id)) {
@@ -345,6 +350,7 @@ delegate($('#stock-list'), 'click', '.switch', async (e, btn) => {
 $('#stock-search').addEventListener('input', (e) => renderStock(e.target.value));
 $('#stock-close').addEventListener('click', () => ($('#stock-panel').hidden = true));
 $('#stock-btn').addEventListener('click', openStock);
+$('#k-retry')?.addEventListener('click', () => refresh());
 
 /* ---------------- station filter ---------------- */
 delegate($('#station-filter'), 'click', '.chip', (e, chip) => {

@@ -19,7 +19,7 @@ await check('API liveness', `${apiBase}/health`, async (res) => {
 await check('API readiness', `${apiBase}/health/ready`, async (res) => {
   const body = await res.json().catch(() => ({}));
   return {
-    ok: res.ok && body?.ok === true && body?.data?.checks?.database === 'connected',
+    ok: res.ok && body?.ok === true && body?.data?.checks?.database === 'connected' && body?.data?.checks?.durableImageStorage === 'configured',
     message: JSON.stringify(body)
   };
 });

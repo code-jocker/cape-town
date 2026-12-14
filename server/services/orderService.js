@@ -72,6 +72,7 @@ async function buildItemSnapshots(rawItems) {
       quantity: raw.quantity,
       selectedOptions,
       note: (raw.note || '').slice(0, 200),
+      allergens: Array.isArray(item.allergens) ? item.allergens : [],
       station: item.station,
       trackStock: item.trackStock === true
     });

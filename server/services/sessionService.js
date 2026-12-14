@@ -52,8 +52,7 @@ export async function closeSession(sessionId, staff) {
   {
     const unpaid = await Order.countDocuments({
       session: sessionId,
-      status: { $nin: ['paid', 'cancelled'] },
-      $or: [{ paymentStatus: { $ne: 'paid' } }]
+      status: { $nin: ['paid', 'cancelled'] }
     });
     if (unpaid > 0) {
       throw new AppError(

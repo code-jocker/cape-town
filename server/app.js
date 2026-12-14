@@ -21,17 +21,12 @@ export function createApp() {
   app.use(requestId);
   app.use(helmet({
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", 'https://digital-menu-scan.web.app', 'https://digital-menu-scan.firebaseapp.com', 'https://res.cloudinary.com', 'data:', 'blob:'],
       connectSrc: ["'self'", 'https://digital-menu-scan.web.app', 'https://digital-menu-scan.firebaseapp.com', 'wss://cape-town-backend.onrender.com', 'https://cape-town-backend.onrender.com'],
-      fontSrc: ["'self'"],
-      objectSrc: ["'none'"],
-      frameAncestors: ["'self'"],
+      fontSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'self'"],
       upgradeInsecureRequests: config.isProd ? [] : null
-    } },
-    crossOriginResourcePolicy: { policy: 'cross-origin' }
+    } }, crossOriginResourcePolicy: { policy: 'cross-origin' }
   }));
   app.use(cors({ origin: config.isProd ? config.corsOrigin : (config.corsOrigin.includes('*') ? true : config.corsOrigin), credentials: true }));
   app.use('/api', enforceTrustedOrigin);
@@ -46,28 +41,19 @@ export function createApp() {
   app.use('/uploads', express.static(path.resolve(process.cwd(), config.uploadDir), { maxAge: '7d', immutable: true }));
   app.get('/menu', (req, res) => res.sendFile(path.join(pubDir, 'customer', 'index.html')));
   app.get('/sw.js', (req, res) => { res.set('Service-Worker-Allowed', '/'); res.sendFile(path.join(pubDir, 'sw.js')); });
-  // Liveness: confirms the Node process is responding. Keep this lightweight for Render.
   app.get('/health', (_req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ ok: true, data: { status: 'up', env: config.env, db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', time: new Date().toISOString() } });
   });
-
-  // Readiness: suitable for release smoke tests and traffic gates.
-  // Image storage is reported separately because existing menu reads can work
-  // while new uploads are unavailable; do not silently claim full readiness.
   app.get('/health/ready', (_req, res) => {
     const databaseReady = mongoose.connection.readyState === 1;
-    const imageStorageReady = Boolean(
-      process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
-    );
-    const ready = databaseReady;
+    const imageStorageReady = config.cloudinary.isConfigured;
+    const ready = databaseReady && imageStorageReady;
     res.set('Cache-Control', 'no-store');
     res.status(ready ? 200 : 503).json({
       ok: ready,
       data: {
-        status: ready ? (imageStorageReady ? 'ready' : 'degraded') : 'not_ready',
+        status: ready ? 'ready' : 'not_ready',
         checks: {
           database: databaseReady ? 'connected' : 'disconnected',
           durableImageStorage: imageStorageReady ? 'configured' : 'missing'

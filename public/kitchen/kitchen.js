@@ -116,11 +116,12 @@ function preparationStartedAt(order) {
 }
 
 function ticketClass(order) {
-  if (order.status === 'ready') return 'ticket ready';
+  const priorityClass = (order.priority && order.priority !== 'normal') ? ' priority-' + order.priority : '';
+  if (order.status === 'ready') return 'ticket ready' + priorityClass;
   const m = minutesSince(order.status === 'preparing' ? preparationStartedAt(order) : order.createdAt);
-  if (m >= state.lateMin) return 'ticket late';
-  if (m >= state.warnMin) return 'ticket warn';
-  return 'ticket';
+  if (m >= state.lateMin) return 'ticket late' + priorityClass;
+  if (m >= state.warnMin) return 'ticket warn' + priorityClass;
+  return 'ticket' + priorityClass;
 }
 
 function timerText(order) {
@@ -155,6 +156,10 @@ function buildTicket(order) {
 
   const stations = [...new Set((order.items || []).map((i) => i.station))].join(' · ');
   const actions = el('div', { class: 't-actions' });
+  const priority = order.priority || 'normal';
+  if (state.me?.role === 'manager' && !['served', 'paid', 'cancelled'].includes(order.status)) {
+    actions.append(el('button', { class: 'btn btn-ghost btn-sm', 'data-act': 'priority', 'data-id': String(order._id), text: 'Priority: ' + priority.toUpperCase() }));
+  }
   const next = NEXT[order.status];
   if (next) {
     actions.append(el('button', { class: 'btn btn-success', 'data-act': next, 'data-id': String(order._id), text: ACTION_LABEL[next] }));
@@ -189,7 +194,7 @@ function render() {
     const body = $(`[data-body="${col}"]`);
     const list = [...state.orders.values()]
       .filter((o) => columnOf(o.status) === col && stationMatch(o))
-      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      .sort((a, b) => ({ vip: 0, urgent: 1, normal: 2 }[a.priority || 'normal'] - ({ vip: 0, urgent: 1, normal: 2 }[b.priority || 'normal'])) || (new Date(a.createdAt) - new Date(b.createdAt)));
     body.innerHTML = '';
     if (!list.length) {
       body.append(el('div', { class: 'col-empty', text: '—' }));
@@ -282,8 +287,25 @@ delegate($('#board'), 'click', '[data-act]', (e, btn) => {
   if (act === 'cancel') return doCancel(id);
   if (act === 'print') return printTicket(id);
   if (act === 'item-status') return updateItemStatus(id, Number(btn.dataset.index), btn.dataset.status, btn);
+  if (act === 'priority') return cyclePriority(id, btn);
   doStatus(id, act);
 });
+
+async function cyclePriority(id, button) {
+  const order = state.orders.get(String(id));
+  if (!order || state.me?.role !== 'manager') return;
+  const next = ({ normal: 'urgent', urgent: 'vip', vip: 'normal' })[order.priority || 'normal'];
+  if (button) button.disabled = true;
+  try {
+    await api('/api/orders/' + id + '/priority', { method: 'PATCH', body: { priority: next } });
+    await refresh();
+    toast('Order priority set to ' + next.toUpperCase());
+  } catch (err) {
+    toast(err.message || 'Priority update failed');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
 
 async function updateItemStatus(id, index, status, button) {
   const key = String(id) + ':' + String(index);

@@ -20,6 +20,7 @@ const NAV = [
 ];
 const QUICK_NAV = ['dashboard', 'orders', 'menu', 'tables', 'reports'];
 const liveListeners = new Set();
+let navigationVersion = 0;
 
 export function onLiveStats(fn) {
   liveListeners.add(fn);
@@ -46,6 +47,7 @@ function buildNav() {
 }
 
 async function router() {
+  const version = ++navigationVersion;
   const route = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0];
   const item = NAV.find((n) => n.route === route) || NAV[0];
   $$('#side-nav a, #mobile-nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === item.route));
@@ -53,15 +55,25 @@ async function router() {
   $('#sidebar').classList.remove('open');
   $('#side-backdrop').classList.remove('show');
   const root = $('#content');
-  root.innerHTML = '';
-  root.append(el('div', { class: 'spinner', role: 'status', 'aria-label': 'Loading page' }));
+  root.replaceChildren();
+  root.setAttribute('aria-busy', 'true');
+  root.append(el('div', { class: 'page-loading', role: 'status', 'aria-live': 'polite' },
+    el('span', { class: 'spinner', 'aria-hidden': 'true' }),
+    el('span', { text: `Loading ${item.label}…` })
+  ));
   try {
     const mod = await item.load();
-    root.innerHTML = '';
+    if (version !== navigationVersion) return;
+    root.replaceChildren();
     await mod.render(root);
   } catch (err) {
-    root.innerHTML = '';
-    root.append(el('div', { class: 'panel text-danger', role: 'alert', text: `Could not load ${item.label}: ${err.message}` }));
+    if (version !== navigationVersion) return;
+    root.replaceChildren(el('div', { class: 'panel text-danger', role: 'alert' },
+      el('p', { text: `Could not load ${item.label}: ${err.message || 'Unexpected error'}` }),
+      el('button', { class: 'btn btn-primary', type: 'button', text: 'Try again', onclick: () => router() })
+    ));
+  } finally {
+    if (version === navigationVersion) root.setAttribute('aria-busy', 'false');
   }
 }
 
@@ -99,7 +111,14 @@ async function boot() {
   on('order:new', () => toast('New order received'));
   on('order:updated', (p) => { if (p?.status === 'ready') toast(`Order ${p.no || ''} is ready`); });
   setOnReconnect(() => $('#live-dot').classList.remove('off'));
-  await connectSocket({ mode: 'staff', onReady: () => $('#live-dot').classList.remove('off') });
+
+  // Render the first screen independently of realtime connectivity. Socket
+  // failures must never hold the manager behind an endless loading state.
   await router();
+  connectSocket({ mode: 'staff', onReady: () => $('#live-dot').classList.remove('off') })
+    .catch((error) => {
+      $('#live-dot').classList.add('off');
+      toast('Live updates unavailable. Dashboard remains usable.', 'warning');
+    });
 }
 boot();

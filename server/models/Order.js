@@ -50,6 +50,7 @@ const itemSnapshotSchema = new Schema(
     allergens: { type: [String], default: [] },
     station: { type: String, enum: ['kitchen', 'bar', 'dessert'], default: 'kitchen' },
     trackStock: { type: Boolean, default: false },
+    recipeIngredients: [{ ingredient: { type: Schema.Types.ObjectId, ref: 'Ingredient' }, quantity: { type: Number, min: 0.000001 } }],
     prepStatus: { type: String, enum: ['queued', 'preparing', 'paused', 'ready'], default: 'queued' },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     startedAt: { type: Date, default: null },

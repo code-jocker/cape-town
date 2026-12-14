@@ -1,0 +1,27 @@
+/* Consistent image surfaces: never leave a blank thumbnail when a catalog photo is missing. */
+.thumb:empty {
+  display:grid;
+  place-items:center;
+  background:linear-gradient(145deg,#fff4e8,#f2e6dc);
+  border:1px solid #ead9ca;
+  color:#9a5322;
+}
+.thumb:empty::before { content:"🍽️"; font-size:1.15rem; line-height:1; }
+.item-photo {
+  display:block;
+  object-fit:cover;
+  background:linear-gradient(145deg,#fff7ef,#efe5dc);
+  color:#7c4a2e;
+}
+.item-photo[src$="/icons/logo.svg"], .item-photo.image-fallback {
+  object-fit:contain;
+  padding:18px;
+  background:linear-gradient(145deg,#fff7ef,#efe5dc);
+  border:1px solid #ead9ca;
+}
+[data-theme="dark"] .thumb:empty,
+[data-theme="dark"] .item-photo[src$="/icons/logo.svg"],
+[data-theme="dark"] .item-photo.image-fallback {
+  background:linear-gradient(145deg,#302720,#211c18);
+  border-color:#514236;
+}

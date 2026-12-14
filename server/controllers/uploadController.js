@@ -12,8 +12,8 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const cloudinaryConfigured = () =>
   Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 
-function cloudinarySignature(timestamp) {
-  const payload = `timestamp=${timestamp}${process.env.CLOUDINARY_API_SECRET}`;
+function cloudinarySignature(timestamp, publicId) {
+  const payload = `public_id=${publicId}&timestamp=${timestamp}${process.env.CLOUDINARY_API_SECRET}`;
   return createHash('sha1').update(payload).digest('hex');
 }
 
@@ -31,8 +31,9 @@ async function storeImage(buffer) {
       form.append('file', `data:image/webp;base64,${bytes.toString('base64')}`);
       form.append('api_key', process.env.CLOUDINARY_API_KEY);
       form.append('timestamp', String(timestamp));
-      form.append('public_id', `cape-town/menu/${id}${suffix}`);
-      form.append('signature', cloudinarySignature(timestamp));
+      const publicId = `cape-town/menu/${id}${suffix}`;
+      form.append('public_id', publicId);
+      form.append('signature', cloudinarySignature(timestamp, publicId));
       const response = await fetch(`https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload`, {
         method: 'POST',
         body: form,

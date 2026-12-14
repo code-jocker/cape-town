@@ -51,8 +51,7 @@ async function refresh() {
     if (state.loadedOnce) {
       for (const [id, order] of incoming) {
         if (!state.orders.has(id) && order.status === 'pending' && !state.notifiedOrders.has(id)) {
-          state.notifiedOrders.add(id);
-          alertNewOrder({ id, no: order.orderNumber, table: order.table?.number });
+          alertNewOrder({ id, no: order.orderNumber, table: order.table?.number, source: 'poll' });
         }
       }
     }
@@ -389,6 +388,9 @@ $('#shift-btn').addEventListener('click', () => {
 });
 
 function alertNewOrder(payload) {
+  const id = String(payload.id || payload.orderId || payload.no || '');
+  if (id && state.notifiedOrders.has(id)) return;
+  if (id) state.notifiedOrders.add(id);
   if (!state.shift || !audioEnabled()) return;
   playNewOrder();
   vibrate([200, 100, 200]);

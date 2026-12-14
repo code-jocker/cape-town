@@ -82,7 +82,7 @@ export const searchWikimediaImages = asyncWrap(async (req, res) => {
   const url = new URL(WIKIMEDIA_API);
   url.search = new URLSearchParams({
     action: 'query', generator: 'search', gsrsearch: query, gsrnamespace: '6', gsrlimit: '12',
-    prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '480', format: 'json', formatversion: '2'
+    prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '1200', format: 'json', formatversion: '2'
   }).toString();
   let response;
   try {
@@ -105,7 +105,7 @@ export const searchWikimediaImages = asyncWrap(async (req, res) => {
     const license = plainMetadata(meta.LicenseShortName?.value || meta.UsageTerms?.value || 'Licence not specified');
     const licenseUrl = plainMetadata(meta.LicenseUrl?.value || '');
     const sourcePageUrl = `https://commons.wikimedia.org/wiki/${encodeURIComponent(String(page.title || '').replace(/ /g, '_'))}`;
-    const attributionRequired = !/^public domain|^cc0$/i.test(license);
+    const attributionRequired = !/^public domain|^cc0\b/i.test(license);
     return {
       title: String(page.title || '').replace(/^File:/, ''), thumbUrl: info.thumburl || info.url || '',
       imageUrl: info.url || '', sourcePageUrl, author: artist, license, licenseUrl,

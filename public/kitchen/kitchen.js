@@ -125,7 +125,18 @@ function buildTicket(order) {
   const items = (order.items || []).filter((i) => state.station === 'all' || i.station === state.station);
   const lis = items.map((i) => {
     const opts = (i.selectedOptions || []).flatMap((o) => o.choices.map((c) => c.label));
-    const li = el('li', {}, el('span', { class: 'qty', text: `${i.quantity}×` }), el('span', { text: (i.nameSnapshot && i.nameSnapshot.en) || 'Item' }));
+    const lineStatus = i.prepStatus || 'queued';
+    const li = el('li', { class: 'k-item-line status-' + lineStatus },
+      el('span', { class: 'qty', text: i.quantity + '×' }),
+      el('span', { class: 'k-item-name', text: (i.nameSnapshot && i.nameSnapshot.en) || 'Item' }),
+      el('span', { class: 'k-item-status', text: lineStatus === 'queued' ? 'Waiting' : lineStatus })
+    );
+    if (order.status === 'preparing' && (state.station === 'all' || i.station === state.station)) {
+      const index = (order.items || []).indexOf(i);
+      const action = lineStatus === 'queued' || lineStatus === 'paused' ? 'preparing' : lineStatus === 'preparing' ? 'ready' : '';
+      if (action) li.append(el('button', { class: 'btn btn-sm k-item-action', 'data-act': 'item-status', 'data-index': String(index), 'data-status': action, 'data-id': String(order._id), text: action === 'preparing' ? (lineStatus === 'paused' ? 'Resume' : 'Start item') : 'Item ready' }));
+      if (lineStatus === 'preparing') li.append(el('button', { class: 'btn btn-ghost btn-sm k-item-pause', 'data-act': 'item-status', 'data-index': String(index), 'data-status': 'paused', 'data-id': String(order._id), text: 'Pause' }));
+    }
     if (opts.length) li.append(el('span', { class: 'opts', text: `· ${opts.join(', ')}` }));
     if (i.note) li.append(el('div', { class: 't-note', text: i.note }));
     return li;

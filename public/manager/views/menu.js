@@ -1,5 +1,5 @@
 import { $, el, delegate } from '../../shared/dom.js';
-import { api } from '../../shared/api.js';
+import { api, apiUrl, assetUrl } from '../../shared/api.js';
 import { money } from '../../shared/format.js';
 import { openModal, closeModal, field, toast, confirmAction } from '../ui.js';
 
@@ -218,11 +218,11 @@ function itemEditor(item) {
     const fd = new FormData();
     fd.append('image', file.files[0]);
     try {
-      const res = await fetch('/api/upload/image', { method: 'POST', body: fd, credentials: 'include' });
+      const res = await fetch(apiUrl('/api/upload/image'), { method: 'POST', body: fd, credentials: 'include' });
       const json = await res.json();
       if (!json.ok) throw new Error((json.error && json.error.message) || 'Upload failed');
       image = json.data;
-      preview.src = image.thumbUrl;
+      preview.src = assetUrl(image.thumbUrl);
       toast('Image uploaded');
     } catch (err) {
       toast(err.message);

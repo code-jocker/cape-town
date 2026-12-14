@@ -26,17 +26,7 @@ export function assetUrl(path) {
   if (path.startsWith('/uploads/')) return apiUrl(path);
   return path;
 }
-export function apiUrl(path) {
-  if (!path) return API_BASE_URL;
-  if (/^https?:\\/\\//i.test(path)) return path;
-  return API_BASE_URL + (path.startsWith('/') ? path : '/' + path);
-}
-
-export function imgUrl(src) {
-  if (!src || /^https?:\\/\\//i.test(src) || src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('/icons/')) return src;
-  if (src.startsWith('/uploads/')) return apiUrl(src);
-  return src;
-}
+export const imgUrl = assetUrl;
 
 let authCookieBased = true;
 let onUnauthorized = null;

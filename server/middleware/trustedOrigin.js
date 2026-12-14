@@ -17,7 +17,7 @@ export function enforceTrustedOrigin(req, _res, next) {
   }
 
   const cookieHeader = req.headers.cookie || '';
-  const usesStaffCookie = /(?:^|;\\s*)ep_token=/.test(cookieHeader);
+  const usesStaffCookie = cookieHeader.split(';').some((part) => part.trim().startsWith('ep_token='));
   if (!origin && usesStaffCookie) {
     throw new AppError('ORIGIN_REQUIRED', 'An Origin header is required for authenticated browser changes', 403);
   }

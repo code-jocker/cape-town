@@ -39,6 +39,7 @@ export const adjustStock = asyncWrap(async (req,res) => {
     row.currentStock = before + (req.body.mode === 'add' ? after : -after);
   }
   if (row.currentStock < 0) throw new AppError('INSUFFICIENT_STOCK','Adjustment would make stock negative',409);
+  if (row.currentStock === before) return send(res,row);
   await row.save();
   await IngredientMovement.create({ingredient:row._id,type:'adjustment',quantity:Math.abs(row.currentStock-before),beforeQuantity:before,afterQuantity:row.currentStock,reason:req.body.reason,performedBy:req.staff.id});
   await audit(req.staff,'ingredient.adjust','Ingredient',row._id,{currentStock:before},{currentStock:row.currentStock,reason:req.body.reason});
@@ -59,10 +60,10 @@ export const movements = asyncWrap(async (req,res) => {
 });
 export const lowStock = asyncWrap(async (_req,res) => send(res,await Ingredient.find({isActive:true,$expr:{$lte:['$currentStock','$reorderLevel']}}).sort({currentStock:1}).lean()));
 export const listSuppliers = asyncWrap(async (_req,res) => send(res,await Supplier.find().sort({name:1}).lean()));
-export const createSupplier = asyncWrap(async (req,res) => send(res,await Supplier.create(req.body),201));
+export const createSupplier = asyncWrap(async (req,res) => { const row=await Supplier.create(req.body); await audit(req.staff,'supplier.create','Supplier',row._id,null,{name:row.name}); send(res,row,201); });
 export const updateSupplier = asyncWrap(async (req,res) => {
  const row=await Supplier.findByIdAndUpdate(req.params.id,req.body,{new:true,runValidators:true});
- if(!row) throw new AppError('SUPPLIER_NOT_FOUND','Supplier not found',404); send(res,row);
+ if(!row) throw new AppError('SUPPLIER_NOT_FOUND','Supplier not found',404); await audit(req.staff,'supplier.update','Supplier',row._id,null,req.body); send(res,row);
 });
 export const listPurchases = asyncWrap(async (_req,res) => send(res,await PurchaseOrder.find().sort({createdAt:-1}).limit(200).populate('supplier','name').populate('lines.ingredient','name unit').lean()));
 export const createPurchase = asyncWrap(async (req,res) => {

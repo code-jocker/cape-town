@@ -7,7 +7,7 @@ Cape Town is designed for one isolated installation per business. Each business 
 - **Firebase Hosting** serves the static web interface from the repository's `public/` directory.
 - **Render Web Service** runs the Node.js Express API and Socket.IO server from the repository root.
 - **MongoDB Atlas** stores application data in the business-specific database.
-- Cloudinary is supported for durable uploaded menu images. Configure all three CLOUDINARY_* variables before uploading production images. Without them, the API falls back to local files, which are ephemeral on Render.
+- Cloudinary provides durable uploaded menu-image storage. Production uploads are blocked until all three CLOUDINARY_* variables are configured; the API does not fall back to ephemeral local storage in production.
 
 The Firebase client uses `https://cape-town-backend.onrender.com` as its API and Socket.IO origin. If the Render service URL changes, update `API_BASE_URL` in `public/shared/api.js` and `server/app.js` CSP, then redeploy both services.
 
@@ -32,7 +32,7 @@ The auth cookie is HTTP-only, Secure and SameSite=None for cross-origin Firebase
 
 ## Firebase Hosting
 
-The repository includes `firebase.json` and a GitHub Actions workflow. Configure the GitHub repository secret `FIREBASE_SERVICE_ACCOUNT_DIGITAL_MENU_SCAN` with a service-account JSON key authorized for Firebase project `digital-menu-scan`. The workflow deploys the `public/` directory on pushes to `main` and creates preview channels for pull requests.
+The repository includes `firebase.json` and a GitHub Actions workflow. Configure the GitHub Actions repository secret `FIREBASE_TOKEN` with a Firebase CLI token authorized for project `digital-menu-scan`. The current workflow reads `secrets.FIREBASE_TOKEN` and deploys the `public/` directory on pushes to `main` when files under `public/`, `firebase.json`, `.firebaserc`, or the workflow change. You can also run it manually with the `workflow_dispatch` action.
 
 ## Go-live safeguards
 
@@ -46,4 +46,4 @@ The repository includes `firebase.json` and a GitHub Actions workflow. Configure
 
 ## Current limitations
 
-The app still needs durable object storage, a distributed rate-limit store for multi-instance deployments, robust payment reconciliation/refunds, and end-to-end operational verification. A Render free service may sleep when idle; this is unsuitable for latency-sensitive always-on realtime operations.
+The app still needs a distributed rate-limit store for multi-instance deployments, refund/partial-payment reconciliation, encrypted backup and restore verification, dependency vulnerability remediation, and end-to-end operational verification. Production image uploads remain unavailable until Cloudinary credentials are configured. A Render free service may sleep when idle; this is unsuitable for latency-sensitive always-on realtime operations.

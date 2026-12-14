@@ -24,6 +24,14 @@ async function storeImage(buffer) {
     sharp(buffer, { failOn: 'error' }).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 76 }).toBuffer()
   ]);
 
+  if (config.isProd && !cloudinaryConfigured()) {
+    throw new AppError(
+      'IMAGE_STORAGE_NOT_CONFIGURED',
+      'Permanent image storage is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in the server environment.',
+      503
+    );
+  }
+
   if (cloudinaryConfigured()) {
     const timestamp = Math.floor(Date.now() / 1000);
     const upload = async (bytes, suffix) => {

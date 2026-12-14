@@ -110,16 +110,22 @@ function minutesSince(iso) {
   return (Date.now() - new Date(iso).getTime()) / 60000;
 }
 
+function preparationStartedAt(order) {
+  const starts = (order.items || []).map((item) => item.startedAt).filter(Boolean).map((value) => new Date(value));
+  return starts.length ? new Date(Math.min(...starts.map((value) => value.getTime()))) : new Date(order.createdAt);
+}
+
 function ticketClass(order) {
   if (order.status === 'ready') return 'ticket ready';
-  const m = minutesSince(order.createdAt);
+  const m = minutesSince(order.status === 'preparing' ? preparationStartedAt(order) : order.createdAt);
   if (m >= state.lateMin) return 'ticket late';
   if (m >= state.warnMin) return 'ticket warn';
   return 'ticket';
 }
 
 function timerText(order) {
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 1000));
+  const start = order.status === 'preparing' ? preparationStartedAt(order) : new Date(order.createdAt);
+  const secs = Math.max(0, Math.floor((Date.now() - start.getTime()) / 1000));
   const m = Math.floor(secs / 60);
   const s = secs % 60;
   return `${m}:${String(s).padStart(2, '0')}`;

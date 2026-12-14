@@ -242,6 +242,9 @@ test('integration: API contract end to end', async (t) => {
       .send({ items: [{ menuItemId: String(simpleItem._id), quantity: 1 }], idempotencyKey: `itest-session-pay-${Date.now()}` });
     assert.equal(created.status, 201);
     const secondOrderId = created.body.data.order.id;
+    const tableSession = await TableSession.findOne({ sessionId: sessionIdA }).lean();
+    assert.equal(tableSession.paymentStatus, 'partial');
+    assert.equal(tableSession.totalAmount, 12000);
 
     const patch = (status) => request(app)
       .patch(`/api/orders/${secondOrderId}/status`)
@@ -251,7 +254,6 @@ test('integration: API contract end to end', async (t) => {
     assert.equal((await patch('preparing')).status, 200);
     assert.equal((await patch('ready')).status, 200);
 
-    const tableSession = await TableSession.findOne({ sessionId: sessionIdA }).lean();
     const paid = await request(app)
       .post(`/api/sessions/${tableSession._id}/pay`)
       .set('Cookie', cookies.waiter)

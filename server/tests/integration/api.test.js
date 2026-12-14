@@ -159,6 +159,36 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(res.body.data.role, 'chef');
   });
 
+  await t.test('manager inventory supports suppliers, purchase receiving, wastage and stocktake', async () => {
+    const denied = await request(app).get('/api/inventory/ingredients').set('Cookie', cookies.chef);
+    assert.equal(denied.status, 403);
+    const created = await request(app).post('/api/inventory/ingredients').set('Cookie', cookies.manager)
+      .send({ name: 'Test cooking oil', unit: 'l', currentStock: 2, reorderLevel: 1, averageUnitCost: 1000 });
+    assert.equal(created.status, 201);
+    const ingredient = created.body.data;
+    const supplier = await request(app).post('/api/inventory/suppliers').set('Cookie', cookies.manager)
+      .send({ name: 'Test supplier', phone: '+250700000000' });
+    assert.equal(supplier.status, 201);
+    const po = await request(app).post('/api/inventory/purchases').set('Cookie', cookies.manager)
+      .send({ supplier: supplier.body.data._id, lines: [{ ingredient: ingredient._id, quantity: 3, unitCost: 1200 }] });
+    assert.equal(po.status, 201);
+    const received = await request(app).post('/api/inventory/purchases/' + po.body.data._id + '/receive')
+      .set('Cookie', cookies.manager).send({ lines: [{ ingredient: ingredient._id, quantity: 3 }] });
+    assert.equal(received.status, 200);
+    assert.equal(received.body.data.status, 'received');
+    const adjusted = await request(app).post('/api/inventory/ingredients/' + ingredient._id + '/wastage')
+      .set('Cookie', cookies.manager).send({ quantity: 1, reason: 'Damaged container' });
+    assert.equal(adjusted.status, 200);
+    assert.equal(adjusted.body.data.currentStock, 4);
+    const stocktake = await request(app).post('/api/inventory/stocktake').set('Cookie', cookies.manager)
+      .send({ reason: 'Weekly count', entries: [{ ingredient: ingredient._id, counted: 3.5 }] });
+    assert.equal(stocktake.status, 200);
+    assert.equal(stocktake.body.data[0].after, 3.5);
+    const movements = await request(app).get('/api/inventory/movements?ingredient=' + ingredient._id).set('Cookie', cookies.manager);
+    assert.equal(movements.status, 200);
+    assert.ok(movements.body.data.length >= 4);
+  });
+
   await t.test('logout expires the staff authentication cookie', async () => {
     const res = await request(app).post('/api/auth/logout').set('Cookie', cookies.manager);
     assert.equal(res.status, 200);

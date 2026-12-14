@@ -12,7 +12,7 @@ export const config = {
   isProd: env === 'production',
   port: int(process.env.PORT, 3000),
   baseUrl: process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`,
-  frontendUrl: (process.env.FRONTEND_URL || process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, ''),
+  frontendUrl: (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\/+$/, ''),
   tableTokenTtl: process.env.TABLE_TOKEN_TTL || '5y',
   mongoUri: process.env.MONGODB_URI || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret',
@@ -38,7 +38,7 @@ if (config.isProd) {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32 || !process.env.TABLE_TOKEN_SECRET || process.env.TABLE_TOKEN_SECRET.length < 32) {
     throw new Error('Production JWT_SECRET and TABLE_TOKEN_SECRET must each be at least 32 characters');
   }
-  if (!process.env.FRONTEND_URL || !/^https:\/\//i.test(process.env.FRONTEND_URL)) {
+  if (!/^https:\/\//i.test(config.frontendUrl)) {
     throw new Error('A public HTTPS FRONTEND_URL is required in production');
   }
   if (config.corsOrigin.includes('*') || !process.env.CORS_ORIGIN) {

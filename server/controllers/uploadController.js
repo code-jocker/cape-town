@@ -109,7 +109,7 @@ export const searchWikimediaImages = asyncWrap(async (req, res) => {
     return {
       title: String(page.title || '').replace(/^File:/, ''), thumbUrl: info.thumburl || info.url || '',
       imageUrl: info.url || '', sourcePageUrl, author: artist, license, licenseUrl,
-      attribution: [artist, license].filter(Boolean).join(' — '), attributionRequired
+      attribution: [String(page.title || '').replace(/^File:/, ''), artist, license].filter(Boolean).join(' — '), attributionRequired
     };
   }).filter((item) => item && item.thumbUrl && item.imageUrl);
   res.set('Cache-Control', 'private, max-age=300');

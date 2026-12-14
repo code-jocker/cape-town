@@ -45,7 +45,7 @@ async function storeImage(buffer) {
       const response = await fetch(`https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload`, {
         method: 'POST',
         body: form,
-        signal: AbortSignal.timeout(15000)
+        signal: globalThis.AbortSignal.timeout(15000)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.secure_url) {
@@ -107,7 +107,7 @@ export const downloadImage = asyncWrap(async (req, res) => {
   try {
     response = await fetch(parsed, {
       redirect: 'error',
-      signal: AbortSignal.timeout(8000),
+      signal: globalThis.AbortSignal.timeout(8000),
       headers: { 'User-Agent': 'CapeTownMenu/1.0' }
     });
   } catch {

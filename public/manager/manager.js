@@ -18,10 +18,9 @@ const NAV = [
   { route: 'settings', label: 'Settings', ico: '⚙️', load: () => import('./views/settings.js') },
   { route: 'audit', label: 'Audit log', ico: '📜', load: () => import('./views/audit.js') }
 ];
-
+const QUICK_NAV = ['dashboard', 'orders', 'menu', 'tables', 'reports'];
 const liveListeners = new Set();
 
-/** Views can subscribe to live stats pushes. Returns an unsubscribe fn. */
 export function onLiveStats(fn) {
   liveListeners.add(fn);
   return () => liveListeners.delete(fn);
@@ -29,34 +28,40 @@ export function onLiveStats(fn) {
 
 function buildNav() {
   const nav = $('#side-nav');
-  nav.innerHTML = '';
+  const mobile = $('#mobile-nav');
+  nav.replaceChildren();
+  mobile.replaceChildren();
   for (const item of NAV) {
-    nav.append(
-      el('a', { href: `#/${item.route}`, 'data-route': item.route }, el('span', { class: 'ico', text: item.ico }), el('span', { text: item.label }))
-    );
+    nav.append(el('a', { href: `#/${item.route}`, 'data-route': item.route }, el('span', { class: 'ico', text: item.ico }), el('span', { text: item.label })));
   }
+  for (const route of QUICK_NAV) {
+    const item = NAV.find((entry) => entry.route === route);
+    mobile.append(el('a', { href: `#/${item.route}`, 'data-route': item.route, 'aria-label': item.label }, el('span', { class: 'ico', 'aria-hidden': 'true', text: item.ico }), el('span', { text: item.label })));
+  }
+  mobile.append(el('button', { type: 'button', id: 'mobile-more', 'aria-label': 'More manager pages' }, el('span', { class: 'ico', text: '•••' }), el('span', { text: 'More' })));
+  $('#mobile-more').addEventListener('click', () => {
+    $('#sidebar').classList.add('open');
+    $('#side-backdrop').classList.add('show');
+  });
 }
 
 async function router() {
   const route = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0];
   const item = NAV.find((n) => n.route === route) || NAV[0];
-
-  $$('#side-nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === item.route));
+  $$('#side-nav a, #mobile-nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === item.route));
   $('#page-title').textContent = item.label;
   $('#sidebar').classList.remove('open');
   $('#side-backdrop').classList.remove('show');
-
   const root = $('#content');
   root.innerHTML = '';
-  root.append(el('div', { class: 'spinner' }));
-
+  root.append(el('div', { class: 'spinner', role: 'status', 'aria-label': 'Loading page' }));
   try {
     const mod = await item.load();
     root.innerHTML = '';
     await mod.render(root);
   } catch (err) {
     root.innerHTML = '';
-    root.append(el('div', { class: 'panel text-danger', text: `Could not load ${item.label}: ${err.message}` }));
+    root.append(el('div', { class: 'panel text-danger', role: 'alert', text: `Could not load ${item.label}: ${err.message}` }));
   }
 }
 
@@ -66,12 +71,12 @@ function clock() {
 
 async function boot() {
   const me = await requireStaff(['manager']);
-  $('#whoami').textContent = `${me.name}`;
+  $('#whoami').textContent = me.name;
   initModal();
   buildNav();
   clock();
-  setInterval(clock, 30000);
-
+  const clockTimer = setInterval(clock, 30000);
+  window.addEventListener('pagehide', () => clearInterval(clockTimer), { once: true });
   $('#logout').addEventListener('click', logout);
   const sidebar = $('#sidebar');
   const backdrop = $('#side-backdrop');
@@ -81,37 +86,20 @@ async function boot() {
   };
   $('#menu-toggle').addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
   backdrop.addEventListener('click', () => setSidebar(false));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setSidebar(false);
-  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSidebar(false); });
   $('#collapse-toggle').addEventListener('click', () => {
-    const s = $('#sidebar');
-    s.classList.toggle('collapsed');
-    localStorage.setItem('sidebarCollapsed', String(s.classList.contains('collapsed')));
+    sidebar.classList.toggle('collapsed');
+    localStorage.setItem('sidebarCollapsed', String(sidebar.classList.contains('collapsed')));
   });
-  if (localStorage.getItem('sidebarCollapsed') === 'true') $('#sidebar').classList.add('collapsed');
-
+  if (localStorage.getItem('sidebarCollapsed') === 'true') sidebar.classList.add('collapsed');
   window.addEventListener('hashchange', router);
-
   on('stats:update', (payload) => {
-    for (const fn of liveListeners) {
-      try {
-        fn(payload);
-      } catch (e) {}
-    }
+    for (const fn of liveListeners) { try { fn(payload); } catch {} }
   });
   on('order:new', () => toast('New order received'));
-  on('order:updated', (p) => {
-    if (p && p.status === 'ready') toast(`Order ${p.no || ''} is ready`);
-  });
+  on('order:updated', (p) => { if (p?.status === 'ready') toast(`Order ${p.no || ''} is ready`); });
   setOnReconnect(() => $('#live-dot').classList.remove('off'));
-
-  await connectSocket({
-    mode: 'staff',
-    onReady: () => $('#live-dot').classList.remove('off')
-  });
-
+  await connectSocket({ mode: 'staff', onReady: () => $('#live-dot').classList.remove('off') });
   await router();
 }
-
 boot();

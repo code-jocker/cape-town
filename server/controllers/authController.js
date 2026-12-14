@@ -52,8 +52,11 @@ export const login = asyncWrap(async (req, res) => {
   res.json({ ok: true, data: { id: user._id, name: user.name, role: user.role, username: user.username } });
 });
 
-export const logout = asyncWrap(async (req, res) => {
-  res.clearCookie(AUTH_COOKIE, { path: '/' });
+export const logout = asyncWrap(async (_req, res) => {
+  // Expire the cookie with the same attributes used when it was issued.
+  // This is important for the cross-site Firebase -> Render production flow.
+  res.clearCookie(AUTH_COOKIE, authCookieOptions(config.isProd, 0));
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, data: null });
 });
 

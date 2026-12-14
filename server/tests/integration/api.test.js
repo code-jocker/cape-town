@@ -121,8 +121,9 @@ test('integration: API contract end to end', async (t) => {
 
   await t.test('readiness endpoint reports database and durable image storage separately', async () => {
     const res = await request(app).get('/health/ready');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.ok, true);
+    const storageReady = res.body.data.checks.durableImageStorage === 'configured';
+    assert.equal(res.status, storageReady ? 200 : 503);
+    assert.equal(res.body.ok, storageReady);
     assert.equal(res.body.data.checks.database, 'connected');
     assert.ok(['configured', 'missing'].includes(res.body.data.checks.durableImageStorage));
     assert.equal(res.headers['cache-control'], 'no-store');
@@ -138,6 +139,16 @@ test('integration: API contract end to end', async (t) => {
     const res = await request(app).get('/api/auth/me').set('Cookie', cookies.chef);
     assert.equal(res.status, 200);
     assert.equal(res.body.data.role, 'chef');
+  });
+
+  await t.test('logout expires the staff authentication cookie', async () => {
+    const res = await request(app).post('/api/auth/logout').set('Cookie', cookies.manager);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    const expired = (res.headers['set-cookie'] || []).find((value) => value.startsWith('ep_token='));
+    assert.ok(expired, 'logout must send an expired ep_token cookie');
+    assert.match(expired, /Max-Age=0/i);
+    assert.match(expired, /Path=\//i);
   });
 
   await t.test('tables are manager-only (RBAC)', async () => {

@@ -31,7 +31,13 @@ const menuItemSchema = new Schema(
     },
     price: { type: Number, required: true, min: 0 },
     category: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
-    image: { url: { type: String, default: '' }, thumbUrl: { type: String, default: '' } },
+    image: {
+      url: { type: String, default: '' }, thumbUrl: { type: String, default: '' },
+      source: { type: String, enum: ['wikimedia_commons', 'cloudinary', 'upload', 'pixabay', ''], default: '' },
+      sourcePageUrl: { type: String, default: '' }, author: { type: String, default: '' },
+      license: { type: String, default: '' }, licenseUrl: { type: String, default: '' },
+      attribution: { type: String, default: '' }, attributionRequired: { type: Boolean, default: false }
+    },
     tags: {
       type: [String],
       enum: ['vegetarian', 'spicy', 'popular', 'new'],

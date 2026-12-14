@@ -119,6 +119,15 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(res.body.data.db, 'connected');
   });
 
+  await t.test('readiness endpoint reports database and durable image storage separately', async () => {
+    const res = await request(app).get('/health/ready');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.data.checks.database, 'connected');
+    assert.ok(['configured', 'missing'].includes(res.body.data.checks.durableImageStorage));
+    assert.equal(res.headers['cache-control'], 'no-store');
+  });
+
   await t.test('staff logins issue cookies; bad password is 401', async () => {
     assert.ok(cookies.manager && cookies.chef && cookies.waiter, 'all three roles logged in');
     const bad = await request(app).post('/api/auth/login').send({ username: 'manager', password: 'nope' });

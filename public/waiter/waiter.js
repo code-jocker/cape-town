@@ -424,8 +424,9 @@ async function boot() {
   } catch (e) {}
   wireSocket();
   await loadAll();
-  await connectSocket({ mode: 'staff', onReady: loadAll });
   setInterval(loadAll, 20000);
+  connectSocket({ mode: 'staff', onReady: loadAll })
+    .catch(() => toast('Live updates unavailable. Automatic refresh remains active.'));
 
   // Mobile: switch to bottom tab bar on small screens
   if (window.innerWidth <= 768) {

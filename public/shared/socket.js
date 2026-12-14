@@ -31,7 +31,7 @@ export async function connectSocket({ mode = 'staff', tableToken = null, orderId
     reconnection: true,
     reconnectionDelay: 500,
     reconnectionDelayMax: 5000,
-    transports: ['websocket', 'polling']
+    // Firebase Hosting rewrites proxy HTTP requests but do not provide WebSocket upgrades.\n    // Use Socket.IO long-polling through the same-origin Hosting rewrite.\n    transports: ['polling']
   });
 
   socket.on('connect', () => {

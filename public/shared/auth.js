@@ -6,12 +6,13 @@
 import { api, setOnUnauthorized } from './api.js';
 
 let me = null;
+let logoutPromise = null;
 
 /** Redirect unauthenticated staff to the login page (once). */
 export function installAuthRedirect() {
   setOnUnauthorized(() => {
     const back = encodeURIComponent(location.pathname + location.search);
-    if (!location.pathname.endsWith('/login.html')) location.href = `/login.html?next=${back}`;
+    if (!location.pathname.endsWith('/login.html')) location.replace(`/login.html?next=${back}`);
   });
 }
 
@@ -57,11 +58,24 @@ export function homeFor(role) {
   return '/manager/';
 }
 
-export async function logout() {
-  try {
-    await api('/api/auth/logout', { method: 'POST' });
-  } catch (e) {
-    /* ignore */
+export function logout() {
+  if (logoutPromise) return logoutPromise;
+  me = null;
+  const button = document.querySelector('#logout');
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Signing out…';
+    button.setAttribute('aria-busy', 'true');
   }
-  location.href = '/login.html';
+  logoutPromise = (async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST', timeout: 8000 });
+    } catch (error) {
+      // Leave the protected screen. The login page suppresses its auto-redirect
+      // for this navigation while the cookie-expiry response is processed.
+    } finally {
+      location.replace('/login.html?loggedOut=1');
+    }
+  })();
+  return logoutPromise;
 }

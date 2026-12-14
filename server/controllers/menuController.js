@@ -135,3 +135,25 @@ export const reorder = asyncWrap(async (req, res) => {
   await audit(req.staff, `${type}.reorder`, type === 'categories' ? 'Category' : 'MenuItem', null, null, ids);
   res.json({ ok: true, data: null });
 });
+
+
+/** GET /api/menu/stock-movements — manager-only inventory audit history. */
+export const listStockMovements = asyncWrap(async (req, res) => {
+  const filter = {};
+  if (req.query.menuItem) filter.menuItem = req.query.menuItem;
+  if (req.query.type) filter.type = req.query.type;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const [rows, total] = await Promise.all([
+    StockMovement.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate('menuItem', 'name')
+      .populate('order', 'orderNumber')
+      .populate('performedBy', 'name')
+      .lean(),
+    StockMovement.countDocuments(filter)
+  ]);
+  res.json({ ok: true, data: { rows, page, limit, total, pages: Math.ceil(total / limit) } });
+});

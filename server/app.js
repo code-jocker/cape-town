@@ -23,7 +23,7 @@ export function createApp() {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", 'https://digital-menu-scan.web.app', 'https://digital-menu-scan.firebaseapp.com', 'data:', 'blob:'],
+      imgSrc: ["'self'", 'https://digital-menu-scan.web.app', 'https://digital-menu-scan.firebaseapp.com', 'https://res.cloudinary.com', 'data:', 'blob:'],
       connectSrc: ["'self'", 'https://digital-menu-scan.web.app', 'https://digital-menu-scan.firebaseapp.com', 'wss://cape-town-backend.onrender.com', 'https://cape-town-backend.onrender.com'],
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],

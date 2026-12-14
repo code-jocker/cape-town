@@ -13,3 +13,6 @@
  .k-summary{padding-inline:12px}
 }
 @media(prefers-reduced-motion:reduce){.k-mobile-nav *{transition:none!important}}
+
+@media(max-width:768px){.board{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.col-body{max-height:none;overflow:visible}.ticket{touch-action:pan-y}.t-actions .btn,.k-item-line button{min-height:44px}}
+@media(min-width:769px) and (orientation:landscape){.board{grid-template-columns:repeat(3,minmax(280px,1fr))}.col-body{max-height:calc(100vh - 250px)}}

@@ -148,7 +148,8 @@ function buildTicket(order) {
       if (lineStatus === 'preparing') li.append(el('button', { class: 'btn btn-ghost btn-sm k-item-pause', 'data-act': 'item-status', 'data-index': String(index), 'data-status': 'paused', 'data-id': String(order._id), text: 'Pause' }));
     }
     if (opts.length) li.append(el('span', { class: 'opts', text: `· ${opts.join(', ')}` }));
-    if (i.note) li.append(el('div', { class: 't-note', text: i.note }));
+    if (i.allergens && i.allergens.length) li.append(el('strong', { class: 't-allergen', text: '⚠ ALLERGENS: ' + i.allergens.join(', ') }));
+    if (i.note) li.append(el('div', { class: 't-note', text: 'Special instruction: ' + i.note }));
     return li;
   });
 

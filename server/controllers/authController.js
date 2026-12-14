@@ -52,11 +52,16 @@ export const login = asyncWrap(async (req, res) => {
   res.json({ ok: true, data: { id: user._id, name: user.name, role: user.role, username: user.username } });
 });
 
-export const logout = asyncWrap(async (req, res) => {
-  res.clearCookie(AUTH_COOKIE, { path: '/' });
+export const logout = asyncWrap(async (_req, res) => {
+  // Cookie identity (name, path and domain) must match the cookie issued at login.
+  // Reuse the production SameSite/Secure/Path attributes so cross-site browsers
+  // accept the expiry response from the API origin.
+  res.clearCookie(AUTH_COOKIE, authCookieOptions(config.isProd, 0));
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, data: null });
 });
 
 export const me = asyncWrap(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, data: req.staff });
 });

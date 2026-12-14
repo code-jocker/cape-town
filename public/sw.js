@@ -1,5 +1,5 @@
 /* Cape Town K Hotel service worker. */
-const VERSION = 'ep-v8';
+const VERSION = 'ep-v9';
 const STATIC = `${VERSION}-static`;
 const RUNTIME = `${VERSION}-runtime`;
 const PRECACHE = ['/menu','/kitchen/index.html','/waiter/index.html','/manager/index.html','/login.html','/offline.html','/shared/base.css','/shared/browser-check.js','/shared/api.js','/shared/audio.js','/shared/auth.js','/shared/dom.js','/shared/format.js','/shared/i18n.js','/shared/socket.js','/shared/store.js','/shared/theme.js','/shared/haptics.js','/shared/pull-to-refresh.js','/customer/style.css','/customer/menu.js','/customer/cart.js','/customer/tracker.js','/kitchen/kitchen.css','/kitchen/kitchen.js','/waiter/waiter.css','/waiter/waiter.js','/manager/manager.css','/manager/responsive.css','/manager/manager.js','/manager/ui.js','/manager/views/audit.js','/manager/views/dashboard.js','/manager/views/menu.js','/manager/views/orders.js','/manager/views/promos.js','/manager/views/reports.js','/manager/views/settings.js','/manager/views/staff.js','/manager/views/tables.js','/login.js','/manifest.json','/icons/icon-192.png','/icons/icon-512.png','/icons/logo.svg'];

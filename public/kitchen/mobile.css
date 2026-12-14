@@ -1,0 +1,15 @@
+.k-mobile-nav{display:none}
+@media(max-width:768px){
+ .k-mobile-nav{position:fixed;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));left:0;right:0;bottom:0;z-index:45;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--color-bg);border-top:1px solid var(--color-divider);box-shadow:0 -8px 24px rgba(0,0,0,.12)}
+ .k-mobile-nav button{border:0;background:transparent;color:var(--color-text-muted);border-radius:11px;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:inherit;font-size:.7rem;font-weight:750}
+ .k-mobile-nav button .ico{font-size:1.2rem;line-height:1.1}
+ .k-mobile-nav button.active{color:var(--color-primary);background:var(--color-primary-soft)}
+ .board{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+ .board .col{display:none}
+ .board .col.is-current{display:flex}
+ .k-head{gap:8px;padding-inline:12px}
+ .k-head-right{gap:6px}
+ .station-filter .chip{min-height:38px;padding:7px 10px;font-size:.78rem}
+ .k-summary{padding-inline:12px}
+}
+@media(prefers-reduced-motion:reduce){.k-mobile-nav *{transition:none!important}}

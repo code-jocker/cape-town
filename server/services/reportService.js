@@ -94,7 +94,7 @@ export async function categoryRevenue({ from, to }) {
 export async function peakHoursReport({ from, to }) {
   const { start, end } = range({ from, to });
   const rows = await Order.aggregate([
-    { $match: { createdAt: { $gte: start, $lte: end }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
+    { $match: { createdAt: { $gte: start, $lte: end }, status: { $ne: 'cancelled' } } },
     {
       $group: {
         _id: {
@@ -223,7 +223,7 @@ export async function ordersCsv({ from, to }) {
 export async function refreshPopularTags() {
   const since = new Date(Date.now() - 14 * 86400_000);
   const top = await Order.aggregate([
-    { $match: { createdAt: { $gte: since }, status: { $ne: 'cancelled' } } },
+    { $match: { createdAt: { $gte: since }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
     { $unwind: '$items' },
     { $group: { _id: '$items.menuItem', qty: { $sum: '$items.quantity' } } },
     { $sort: { qty: -1 } },

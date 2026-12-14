@@ -12,7 +12,7 @@ import { t } from '../shared/i18n.js';
 import { el, $ } from '../shared/dom.js';
 import { on } from '../shared/socket.js';
 import { playStatus, notify } from '../shared/audio.js';
-import { addOrder, getOrders } from './cart.js';
+import { addOrder, getOrders, setOrders } from './cart.js';
 
 const STEP_KEYS = ['pending', 'accepted', 'preparing', 'ready', 'served'];
 const STEP_PROGRESS = { pending: 10, accepted: 30, preparing: 55, ready: 80, served: 100 };

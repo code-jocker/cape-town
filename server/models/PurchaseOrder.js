@@ -13,7 +13,8 @@ const purchaseSchema = new Schema({
   lines: { type: [lineSchema], validate: v => v.length > 0 },
   notes: { type: String, maxlength: 500, default: '' },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  receivedAt: { type: Date, default: null }
+  receivedAt: { type: Date, default: null },
+  receiptKeys: { type: [String], default: [] }
 }, { timestamps: true });
 purchaseSchema.index({ status: 1, createdAt: -1 });
 export const PurchaseOrder = mongoose.model('PurchaseOrder', purchaseSchema);

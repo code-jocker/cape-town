@@ -19,7 +19,7 @@ const NAV = [
   { route: 'settings', label: 'Settings', ico: '⚙️', load: () => import('./views/settings.js') },
   { route: 'audit', label: 'Audit log', ico: '📜', load: () => import('./views/audit.js') }
 ];
-const QUICK_NAV = ['dashboard', 'orders', 'menu', 'tables', 'reports'];
+const QUICK_NAV = ['dashboard', 'orders', 'menu', 'feedback', 'tables'];
 const liveListeners = new Set();
 export function onLiveStats(fn) { liveListeners.add(fn); return () => liveListeners.delete(fn); }
 

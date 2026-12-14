@@ -175,9 +175,11 @@ test('integration: API contract end to end', async (t) => {
       .send({ supplier: supplier.body.data._id, lines: [{ ingredient: ingredient._id, quantity: 3, unitCost: 1200 }] });
     assert.equal(po.status, 201);
     const received = await request(app).post('/api/inventory/purchases/' + po.body.data._id + '/receive')
-      .set('Cookie', cookies.manager).send({ lines: [{ ingredient: ingredient._id, quantity: 3 }] });
+      .set('Cookie', cookies.manager).send({ idempotencyKey: 'receipt-test-key-0001', lines: [{ ingredient: ingredient._id, quantity: 3 }] });
     assert.equal(received.status, 200);
     assert.equal(received.body.data.status, 'received');
+    const duplicateReceipt = await request(app).post('/api/inventory/purchases/' + po.body.data._id + '/receive').set('Cookie', cookies.manager).send({ idempotencyKey: 'receipt-test-key-0001', lines: [{ ingredient: ingredient._id, quantity: 3 }] });
+    assert.equal(duplicateReceipt.status, 409);
     const adjusted = await request(app).post('/api/inventory/ingredients/' + ingredient._id + '/wastage')
       .set('Cookie', cookies.manager).send({ quantity: 1, reason: 'Damaged container' });
     assert.equal(adjusted.status, 200);

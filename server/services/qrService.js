@@ -40,7 +40,6 @@ export async function qrSheetPdf(tables) {
   const ink = '#211A16';
   const muted = '#74675E';
   const border = '#E8D9CE';
-  const pale = '#FBF6F1';
 
   const pages = Math.ceil(tables.length / 6);
   for (let page = 0; page < pages; page++) {

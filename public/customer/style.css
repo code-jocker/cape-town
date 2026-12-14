@@ -1218,3 +1218,18 @@ button, .chip, .stepper button, .fab, .fab-item, .cart-bar, .sheet-close {
     height: 76px;
   }
 }
+
+
+/* Wikimedia Commons image attribution */
+.photo-credit {
+  margin: 5px 0 0;
+  color: var(--color-muted, #777);
+  font-size: 0.68rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.photo-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

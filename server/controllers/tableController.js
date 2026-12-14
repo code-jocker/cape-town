@@ -5,13 +5,21 @@ import { audit } from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
 
-/** GET /api/tables */
+/** GET /api/tables — includes an authenticated inline QR preview.
+ * Returning a data URL avoids cross-site <img> requests, which can lose the
+ * manager's httpOnly session cookie in browsers that restrict third-party cookies.
+ */
 export const listTables = asyncWrap(async (req, res) => {
   const tables = await Table.find().sort({ number: 1 }).lean();
-  res.json({
-    ok: true,
-    data: tables.map((t) => ({ ...t, url: tableUrl(t.qrToken) }))
-  });
+  const data = await Promise.all(tables.map(async (t) => {
+    const png = await qrPng(t.qrToken, 640);
+    return {
+      ...t,
+      url: tableUrl(t.qrToken),
+      qrDataUrl: `data:image/png;base64,${png.toString('base64')}`
+    };
+  }));
+  res.json({ ok: true, data });
 });
 
 /** POST /api/tables */
@@ -19,9 +27,8 @@ export const createTable = asyncWrap(async (req, res) => {
   const existing = await Table.findOne({ number: req.body.number }).lean();
   if (existing) throw new AppError('TABLE_EXISTS', `Table ${req.body.number} already exists`, 409);
 
-  let tokenVersion = 0;
   const table = await Table.create({ ...req.body, qrToken: 'pending' });
-  table.qrToken = signTableToken(table._id, tokenVersion);
+  table.qrToken = signTableToken(table._id, 0);
   await table.save();
   await audit(req.staff, 'table.create', 'Table', table._id, null, { number: table.number });
   res.status(201).json({ ok: true, data: { ...table.toObject(), url: tableUrl(table.qrToken) } });
@@ -66,6 +73,7 @@ export const qrPngRoute = asyncWrap(async (req, res) => {
   const buf = await qrPng(table.qrToken, 1024);
   res.set('Content-Type', 'image/png');
   res.set('Content-Disposition', `attachment; filename="cape-town-k-hotel-table-${table.number}.png"`);
+  res.set('Cache-Control', 'private, no-store');
   res.send(buf);
 });
 
@@ -73,10 +81,7 @@ export const qrPngRoute = asyncWrap(async (req, res) => {
 export const qrSheet = asyncWrap(async (req, res) => {
   const filter = { isActive: true };
   if (req.query.ids) {
-    const numbers = String(req.query.ids)
-      .split(',')
-      .map((s) => parseInt(s.trim(), 10))
-      .filter(Number.isFinite);
+    const numbers = String(req.query.ids).split(',').map((s) => parseInt(s.trim(), 10)).filter(Number.isFinite);
     if (numbers.length) filter.number = { $in: numbers };
   }
   const tables = await Table.find(filter).sort({ number: 1 }).lean();
@@ -84,5 +89,6 @@ export const qrSheet = asyncWrap(async (req, res) => {
   const buf = await qrSheetPdf(tables);
   res.set('Content-Type', 'application/pdf');
   res.set('Content-Disposition', 'attachment; filename="cape-town-k-hotel-qr-sheets.pdf"');
+  res.set('Cache-Control', 'private, no-store');
   res.send(buf);
 });

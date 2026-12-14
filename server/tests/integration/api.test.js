@@ -43,6 +43,7 @@ let tokenA; // table 1 QR token
 let tokenB; // table 2 QR token
 let simpleItem;
 let optionItem;
+let barItem;
 const cookies = {}; // role -> "ep_token=..."
 
 async function login(username, password) {
@@ -87,6 +88,14 @@ test('integration: API contract end to end', async (t) => {
       trackStock: true,
       stockQty: 5,
       sortOrder: 0
+    });
+    barItem = await MenuItem.create({
+      name: { en: 'Fresh Juice' },
+      price: 2500,
+      category: cat._id,
+      station: 'bar',
+      isAvailable: true,
+      sortOrder: 2
     });
     optionItem = await MenuItem.create({
       name: { en: 'Steak' },
@@ -201,6 +210,39 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(dup.status, 200);
     assert.equal(dup.body.data.duplicate, true);
     assert.equal(dup.body.data.order.id, orderId);
+  });
+
+  await t.test('kitchen stations complete items independently before order is ready', async () => {
+    const created = await request(app)
+      .post('/api/public/orders')
+      .set('x-table-token', tokenA)
+      .send({
+        items: [
+          { menuItemId: String(simpleItem._id), quantity: 1 },
+          { menuItemId: String(barItem._id), quantity: 1 }
+        ],
+        idempotencyKey: 'itest-station-' + Date.now()
+      });
+    assert.equal(created.status, 201);
+    const id = created.body.data.order.id;
+    const patch = (status) => request(app).patch('/api/orders/' + id + '/status')
+      .set('Cookie', cookies.chef).send({ status });
+    assert.equal((await patch('accepted')).status, 200);
+    assert.equal((await patch('preparing')).status, 200);
+
+    const itemPatch = (index, status) => request(app)
+      .patch('/api/orders/' + id + '/items/' + index + '/preparation')
+      .set('Cookie', cookies.chef).send({ status });
+
+    assert.equal((await itemPatch(0, 'preparing')).status, 200);
+    const firstReady = await itemPatch(0, 'ready');
+    assert.equal(firstReady.status, 200);
+    assert.equal(firstReady.body.data.status, 'preparing', 'one station finishing must not complete the full order');
+
+    assert.equal((await itemPatch(1, 'preparing')).status, 200);
+    const allReady = await itemPatch(1, 'ready');
+    assert.equal(allReady.status, 200);
+    assert.equal(allReady.body.data.status, 'ready', 'order becomes ready after every station item is ready');
   });
 
   await t.test('order missing a required option is rejected', async () => {

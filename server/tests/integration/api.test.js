@@ -221,6 +221,16 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(dup.body.data.order.id, orderId);
   });
 
+  await t.test('only managers can set kitchen order priority', async () => {
+    const forbidden = await request(app).patch('/api/orders/' + orderId + '/priority')
+      .set('Cookie', cookies.chef).send({ priority: 'urgent' });
+    assert.equal(forbidden.status, 403);
+    const updated = await request(app).patch('/api/orders/' + orderId + '/priority')
+      .set('Cookie', cookies.manager).send({ priority: 'vip' });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.data.priority, 'vip');
+  });
+
   await t.test('kitchen stations complete items independently before order is ready', async () => {
     const created = await request(app)
       .post('/api/public/orders')

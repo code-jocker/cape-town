@@ -244,7 +244,7 @@ function itemRow(item) {
 
   const photoCredit = item.image?.source === 'wikimedia_commons'
     ? el('p', { class: 'photo-credit' },
-        el('a', { href: item.image.sourcePageUrl || 'https://commons.wikimedia.org/', target: '_blank', rel: 'noopener noreferrer', text: `Photo: ${item.image.author || 'Wikimedia Commons'}` }),
+        el('a', { href: item.image.sourcePageUrl || 'https://commons.wikimedia.org/', target: '_blank', rel: 'noopener noreferrer', text: `Photo: ${item.image.title || 'Wikimedia Commons'}${item.image.author ? ` — ${item.image.author}` : ''}` }),
         item.image.license ? ' · ' : '',
         item.image.licenseUrl
           ? el('a', { href: item.image.licenseUrl, target: '_blank', rel: 'noopener noreferrer', text: item.image.license })

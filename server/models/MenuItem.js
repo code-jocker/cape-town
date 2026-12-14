@@ -34,7 +34,7 @@ const menuItemSchema = new Schema(
     image: {
       url: { type: String, default: '' }, thumbUrl: { type: String, default: '' },
       source: { type: String, enum: ['wikimedia_commons', 'cloudinary', 'upload', 'pixabay', ''], default: '' },
-      sourcePageUrl: { type: String, default: '' }, author: { type: String, default: '' },
+      sourcePageUrl: { type: String, default: '' }, title: { type: String, default: '' }, author: { type: String, default: '' },
       license: { type: String, default: '' }, licenseUrl: { type: String, default: '' },
       attribution: { type: String, default: '' }, attributionRequired: { type: Boolean, default: false }
     },

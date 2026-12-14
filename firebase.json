@@ -39,6 +39,13 @@
           }
         ]
       }
+    ],
+    "redirects": [
+      {
+        "source": "/api/tables/qr-sheet.pdf",
+        "destination": "https://cape-town-backend.onrender.com/api/tables/qr-sheet.pdf",
+        "type": 302
+      }
     ]
   }
 }

@@ -939,3 +939,257 @@ body {
     display: none !important;
   }
 }
+
+
+/* ---------- Touch-first customer experience ---------- */
+html {
+  scroll-padding-top: 76px;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  min-width: 320px;
+  padding-bottom: calc(118px + env(safe-area-inset-bottom));
+  overflow-x: hidden;
+}
+button, input, select, textarea {
+  font: inherit;
+}
+button, .chip, .item-row, .opt-choice {
+  -webkit-tap-highlight-color: transparent;
+}
+button, .chip, .stepper button, .fab, .fab-item, .cart-bar, .sheet-close {
+  touch-action: manipulation;
+}
+#app, #view-menu, #view-tracker, #menu-list {
+  min-width: 0;
+}
+.hero {
+  padding: 58px 16px 20px;
+}
+.hero-name {
+  max-width: 100%;
+  font-size: clamp(22px, 6vw, 34px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.hero-tagline {
+  font-size: 10px;
+  letter-spacing: .18em;
+}
+.hero-location {
+  font-size: 13px;
+}
+.cat-bar {
+  gap: 8px;
+  padding: 8px 10px;
+}
+.chips {
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.chip {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 9px 13px;
+  scroll-snap-align: start;
+}
+.search-btn {
+  width: 42px;
+  height: 42px;
+}
+.search-row {
+  top: 58px;
+  padding: 8px 12px 10px;
+}
+.search-row .input {
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+}
+#menu-list {
+  padding: 2px 12px 24px;
+}
+.section-title {
+  margin-top: 22px;
+  scroll-margin-top: 78px;
+}
+.item-row {
+  gap: 10px;
+  margin: 0 -12px;
+  padding: 13px 12px;
+  align-items: center;
+}
+.item-photo {
+  width: clamp(68px, 20vw, 88px);
+  height: clamp(72px, 22vw, 92px);
+  object-fit: cover;
+  border-radius: 10px;
+}
+.item-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.item-name {
+  font-size: 15px;
+  line-height: 1.3;
+}
+.item-desc {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.item-action {
+  min-width: 0;
+}
+.add-btn {
+  min-width: 68px;
+  min-height: 42px;
+  padding: 8px 11px;
+  white-space: nowrap;
+}
+.stepper {
+  gap: 0;
+}
+.stepper button {
+  width: 34px;
+  height: 42px;
+}
+.fab-wrap {
+  right: 12px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+}
+.fab {
+  width: 50px;
+  height: 50px;
+}
+.cart-bar {
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  min-height: 54px;
+  padding: 10px 16px;
+  font-size: 15px;
+}
+.sheet {
+  max-height: min(90dvh, 760px);
+  max-height: min(90vh, 760px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.sheet-head {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.sheet-body {
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sheet-foot {
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+}
+.opt-choice {
+  min-height: 48px;
+}
+.tracker-head {
+  flex-wrap: wrap;
+}
+.order-card {
+  margin-left: 12px;
+  margin-right: 12px;
+  padding: 13px;
+}
+.steps {
+  gap: 4px;
+}
+.step {
+  min-width: 0;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+.toast {
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+@media (max-width: 380px) {
+  .hero {
+    padding-top: 54px;
+  }
+  .hero-name {
+    font-size: 22px;
+    letter-spacing: .02em;
+  }
+  .item-row {
+    gap: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .item-photo {
+    width: 64px;
+    height: 72px;
+  }
+  .item-name {
+    font-size: 14px;
+  }
+  .item-desc {
+    -webkit-line-clamp: 1;
+  }
+  .item-action {
+    max-width: 72px;
+  }
+  .add-btn {
+    min-width: 62px;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .stepper button {
+    width: 29px;
+  }
+  .stepper .qty {
+    min-width: 16px;
+    font-size: 13px;
+  }
+  .chip {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .tracker-head {
+    gap: 7px;
+  }
+  .tracker-head h2 {
+    font-size: 16px;
+  }
+}
+@media (min-width: 700px) {
+  #menu-list {
+    width: min(100% - 48px, 820px);
+    margin-inline: auto;
+    padding-inline: 20px;
+  }
+  .hero {
+    padding-top: 38px;
+  }
+  .item-row {
+    gap: 18px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .item-photo {
+    width: 96px;
+    height: 88px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

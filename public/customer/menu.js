@@ -227,9 +227,16 @@ function itemRow(item) {
   const soldOut = item.isAvailable === false;
   const row = el('div', { class: `item-row${soldOut ? ' soldout' : ''}`, 'data-item': item._id });
 
+  const imagePath = (item.image && (item.image.thumbUrl || item.image.url)) || '';
   const img = el('img', {
-    class: 'item-photo', src: assetUrl((item.image && item.image.thumbUrl) || (item.image && item.image.url) || '/icons/logo.svg'),
-    alt: '', width: '64', height: '80', loading: 'lazy', decoding: 'async'
+    class: 'item-photo', src: assetUrl(imagePath) || '/icons/logo.svg',
+    alt: locName(item.name), width: '88', height: '88', loading: 'lazy', decoding: 'async'
+  });
+  img.addEventListener('error', () => {
+    if (img.dataset.fallbackApplied) return;
+    img.dataset.fallbackApplied = '1';
+    img.src = '/icons/logo.svg';
+    img.classList.add('image-fallback');
   });
 
   const tags = el('div', { class: 'item-tags' });

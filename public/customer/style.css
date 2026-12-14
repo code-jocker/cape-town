@@ -1193,3 +1193,28 @@ button, .chip, .stepper button, .fab, .fab-item, .cart-bar, .sheet-close {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Reliable menu image presentation across phone sizes and themes. */
+.item-photo {
+  display: block;
+  width: clamp(76px, 22vw, 104px);
+  height: clamp(76px, 22vw, 104px);
+  flex: 0 0 auto;
+  object-fit: cover;
+  object-position: center;
+  background: #fff;
+  border: 1px solid var(--color-divider);
+  border-radius: 12px;
+  color: transparent;
+}
+.item-photo.image-fallback {
+  object-fit: contain;
+  padding: 12px;
+}
+@media (max-width: 380px) {
+  .item-photo {
+    width: 68px;
+    height: 76px;
+  }
+}

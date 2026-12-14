@@ -222,7 +222,11 @@ function itemEditor(item) {
   const previewWrap = el('div', { class: 'image-preview-wrap' });
   const setPreview = (src) => {
     previewWrap.replaceChildren();
-    if (src) {\n      const preview = el('img', { class: 'thumb', src: assetUrl(src), style: 'width:80px;height:80px;object-fit:cover;background:#fff', alt: 'Menu item image preview', loading: 'lazy', decoding: 'async' });\n      preview.addEventListener('error', () => { preview.replaceWith(el('div', { class: 'thumb image-unavailable', style: 'width:80px;height:80px', text: 'Unavailable' })); }, { once: true });\n      previewWrap.append(preview);\n    }
+    if (src) {
+      const preview = el('img', { class: 'thumb', src: assetUrl(src), style: 'width:80px;height:80px;object-fit:cover;background:#fff', alt: 'Menu item image preview', loading: 'lazy', decoding: 'async' });
+      preview.addEventListener('error', () => { preview.replaceWith(el('div', { class: 'thumb image-unavailable', style: 'width:80px;height:80px', text: 'Unavailable' })); }, { once: true });
+      previewWrap.append(preview);
+    }
     else previewWrap.append(el('div', { class: 'thumb', style: 'width:80px;height:80px' }));
   };
   setPreview(image.thumbUrl);

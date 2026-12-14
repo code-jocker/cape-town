@@ -22,9 +22,12 @@ export function apiUrl(path) {
 export function assetUrl(path) {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
+  // Normalize stored upload paths from both legacy and current records.
+  const normalized = String(path).replace(/^\.\//, '');
+  if (normalized.startsWith('uploads/')) return apiUrl('/' + normalized);
   // Uploaded images live on the API host; app-shell assets remain on Firebase.
-  if (path.startsWith('/uploads/')) return apiUrl(path);
-  return path;
+  if (normalized.startsWith('/uploads/')) return apiUrl(normalized);
+  return normalized;
 }
 export const imgUrl = assetUrl;
 

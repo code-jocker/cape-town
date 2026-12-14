@@ -46,7 +46,13 @@ const itemSchema = z.object({
     .optional(),
   price: z.number().min(0).max(10_000_000),
   category: z.string().min(1),
-  image: z.object({ url: z.string().max(300).default(''), thumbUrl: z.string().max(300).default('') }).optional(),
+  image: z.object({
+    url: z.string().max(1000).default(''), thumbUrl: z.string().max(1000).default(''),
+    source: z.enum(['wikimedia_commons', 'cloudinary', 'upload', 'pixabay']).optional(),
+    sourcePageUrl: z.string().max(1000).optional(), author: z.string().max(500).optional(),
+    license: z.string().max(120).optional(), licenseUrl: z.string().max(1000).optional(),
+    attribution: z.string().max(1000).optional(), attributionRequired: z.boolean().optional()
+  }).optional(),
   tags: z.array(z.enum(['vegetarian', 'spicy', 'popular', 'new'])).max(4).optional(),
   allergens: z.array(z.string().max(40)).max(10).optional(),
   station: z.enum(['kitchen', 'bar', 'dessert']).optional(),

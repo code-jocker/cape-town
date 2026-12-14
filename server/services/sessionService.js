@@ -35,11 +35,12 @@ export async function touchSession(sessionId) {
 
 /** Recompute session total + payment status from its orders. */
 export async function refreshSessionTotals(sessionId) {
-  const orders = await Order.find({ session: sessionId }).select('total paymentStatus').lean();
-  const totalAmount = orders.reduce((s, o) => s + (o.paymentStatus === 'refunded' ? 0 : o.total), 0);
-  const paidCount = orders.filter((o) => o.paymentStatus === 'paid').length;
+  const orders = await Order.find({ session: sessionId }).select('total paymentStatus status').lean();
+  const billable = orders.filter((o) => o.status !== 'cancelled');
+  const totalAmount = billable.reduce((s, o) => s + (o.paymentStatus === 'refunded' ? 0 : o.total), 0);
+  const paidCount = billable.filter((o) => o.paymentStatus === 'paid').length;
   const paymentStatus =
-    orders.length === 0 ? 'unpaid' : paidCount === orders.length ? 'paid' : paidCount > 0 ? 'partial' : 'unpaid';
+    billable.length === 0 ? 'unpaid' : paidCount === billable.length ? 'paid' : paidCount > 0 ? 'partial' : 'unpaid';
   await TableSession.updateOne({ _id: sessionId }, { $set: { totalAmount, paymentStatus } });
   return { totalAmount, paymentStatus };
 }

@@ -11,38 +11,40 @@ export const listOrders = asyncWrap(async (req, res) => {
   const { status, table, from, to } = req.query;
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(PAGE_MAX, Math.max(1, parseInt(req.query.limit, 10) || 25));
-
   const filter = {};
   if (status === 'active') filter.status = { $in: ACTIVE_STATUSES };
-  else if (status && status !== 'all') {
-    filter.status = status;
-  }
+  else if (status && status !== 'all') filter.status = status;
   if (table) filter.table = table;
   if (from || to) {
     filter.createdAt = {};
     if (from) filter.createdAt.$gte = new Date(`${from}T00:00:00+02:00`);
     if (to) filter.createdAt.$lte = new Date(`${to}T23:59:59+02:00`);
   }
-
   const [orders, total] = await Promise.all([
-    Order.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate('table', 'number')
-      .lean(),
+    Order.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).populate('table', 'number').lean(),
     Order.countDocuments(filter)
   ]);
+  res.json({ ok: true, data: { orders, page, pages: Math.max(1, Math.ceil(total / limit)), total } });
+});
 
-  res.json({
-    ok: true,
-    data: {
-      orders,
-      page,
-      pages: Math.max(1, Math.ceil(total / limit)),
-      total
-    }
-  });
+/** GET /api/orders/feedback — manager-only customer ratings and comments. */
+export const listFeedback = asyncWrap(async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const filter = { 'feedback.rating': { $gte: 1, $lte: 5 } };
+  const [rows, total, summary, distribution] = await Promise.all([
+    Order.find(filter).select('orderNumber table feedback createdAt').sort({ 'feedback.createdAt': -1, createdAt: -1 })
+      .skip((page - 1) * limit).limit(limit).populate('table', 'number').lean(),
+    Order.countDocuments(filter),
+    Order.aggregate([{ $match: filter }, { $group: { _id: null, average: { $avg: '$feedback.rating' }, total: { $sum: 1 } } }]),
+    Order.aggregate([{ $match: filter }, { $group: { _id: '$feedback.rating', count: { $sum: 1 } } }])
+  ]);
+  const counts = Object.fromEntries([1,2,3,4,5].map((rating) => [rating, 0]));
+  for (const item of distribution) counts[item._id] = item.count;
+  res.json({ ok: true, data: {
+    rows, page, limit, total, pages: Math.max(1, Math.ceil(total / limit)),
+    averageRating: Number((summary[0]?.average || 0).toFixed(2)), ratingCounts: counts
+  } });
 });
 
 /** GET /api/orders/:id */
@@ -58,18 +60,12 @@ export const patchStatus = asyncWrap(async (req, res) => {
   res.json({ ok: true, data: order });
 });
 
-/** PATCH /api/orders/:id — manager: edit notes (items edits go through cancel+reorder). */
+/** PATCH /api/orders/:id — manager: edit notes. */
 export const patchOrder = asyncWrap(async (req, res) => {
   const before = await Order.findById(req.params.id).lean();
   if (!before) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
-  if (['paid', 'cancelled'].includes(before.status)) {
-    throw new AppError('ORDER_LOCKED', 'Paid or cancelled orders cannot be edited', 409);
-  }
-  const order = await Order.findByIdAndUpdate(
-    req.params.id,
-    { $set: { notes: String(req.body.notes || '').slice(0, 300) } },
-    { new: true }
-  ).lean();
+  if (['paid', 'cancelled'].includes(before.status)) throw new AppError('ORDER_LOCKED', 'Paid or cancelled orders cannot be edited', 409);
+  const order = await Order.findByIdAndUpdate(req.params.id, { $set: { notes: String(req.body.notes || '').slice(0, 300) } }, { new: true }).lean();
   await audit(req.staff, 'order.edit', 'Order', req.params.id, { notes: before.notes }, { notes: order.notes });
   res.json({ ok: true, data: order });
 });

@@ -224,6 +224,8 @@ test('integration: API contract end to end', async (t) => {
 
     const cust = await request(app).get(`/api/public/orders/${orderId}`).query({ sid: sessionIdA }).set('x-table-token', tokenA);
     assert.equal(cust.body.data.status, 'served');
+    const unpaidSales = await request(app).get('/api/reports/sales').set('Cookie', cookies.manager);
+    assert.equal(unpaidSales.body.data.length, 0, 'unpaid orders must not be reported as revenue');
   });
 
   await t.test('waiter records one payment; duplicate payment is rejected', async () => {
@@ -267,6 +269,19 @@ test('integration: API contract end to end', async (t) => {
     const movements = await StockMovement.find({ menuItem: simpleItem._id }).lean();
     assert.equal(movements.length, 2);
     assert.ok(movements.every((movement) => movement.type === 'order_decrement'));
+
+    const menuItem = await MenuItem.findById(simpleItem._id).lean();
+    const adjusted = await request(app)
+      .patch(`/api/menu/items/${simpleItem._id}`)
+      .set('Cookie', cookies.manager)
+      .send({ stockQty: menuItem.stockQty + 3 });
+    assert.equal(adjusted.status, 200);
+    const history = await request(app)
+      .get('/api/menu/stock-movements')
+      .set('Cookie', cookies.manager);
+    assert.equal(history.status, 200);
+    assert.equal(history.body.data.total, 3);
+    assert.equal(history.body.data.rows[0].type, 'manual_adjustment');
   });
 
   await t.test('another table cannot read this order or bill (session isolation)', async () => {

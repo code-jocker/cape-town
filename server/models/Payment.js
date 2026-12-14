@@ -13,4 +13,8 @@ const paymentSchema = new Schema(
   { timestamps: true }
 );
 
+// One payment per order in the current full-settlement workflow. This unique
+// multikey index prevents concurrent staff requests from recording duplicates.
+paymentSchema.index({ orders: 1 }, { unique: true });
+
 export const Payment = mongoose.model('Payment', paymentSchema);

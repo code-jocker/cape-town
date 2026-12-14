@@ -10,6 +10,7 @@ import { initModal, toast } from './ui.js';
 const NAV = [
   { route: 'dashboard', label: 'Dashboard', ico: '📊', load: () => import('./views/dashboard.js') },
   { route: 'orders', label: 'Orders', ico: '🧾', load: () => import('./views/orders.js') },
+  { route: 'feedback', label: 'Customer feedback', ico: '⭐', load: () => import('./views/feedback.js') },
   { route: 'menu', label: 'Menu', ico: '🍽️', load: () => import('./views/menu.js') },
   { route: 'tables', label: 'Tables & QR', ico: '🔳', load: () => import('./views/tables.js') },
   { route: 'staff', label: 'Staff', ico: '👥', load: () => import('./views/staff.js') },
@@ -18,7 +19,7 @@ const NAV = [
   { route: 'settings', label: 'Settings', ico: '⚙️', load: () => import('./views/settings.js') },
   { route: 'audit', label: 'Audit log', ico: '📜', load: () => import('./views/audit.js') }
 ];
-const QUICK_NAV = ['dashboard', 'orders', 'menu', 'tables', 'reports'];
+const QUICK_NAV = ['dashboard', 'orders', 'menu', 'feedback', 'tables'];
 const liveListeners = new Set();
 
 export function onLiveStats(fn) {

@@ -297,7 +297,7 @@ function itemEditor(item) {
           use.disabled = true;
           use.textContent = 'Importing…';
           try {
-            const stored = await api('/api/upload/image/url', { method: 'POST', body: { url: result.imageUrl } });
+            const stored = await api('/api/upload/image/url', { method: 'POST', body: { url: result.thumbUrl } });
             image = {
               ...stored, source: 'wikimedia_commons', sourcePageUrl: result.sourcePageUrl,
               author: result.author, license: result.license, licenseUrl: result.licenseUrl,

@@ -46,6 +46,7 @@ async function boot() {
   }
 
   showApp();
+  setupSocket();
   await loadMenu();
   initTracker({
     tableId: state.tableId,
@@ -58,7 +59,6 @@ async function boot() {
   setupSearch();
   setupFab();
   setupNav();
-  setupSocket();
   restoreOfflineOrder();
   refreshCartBar();
   registerSW();

@@ -100,7 +100,7 @@ export async function decrementStockForItems(items, context = {}) {
 /** Restore stock and record the reversal atomically after order cancellation. */
 export async function restoreStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
-  if (!tracked.length) return;
+  if (!tracked.length && !items.some((it) => (it.recipeIngredients || []).length)) return;
 
   const tx = await mongoose.startSession();
   const changed = [];

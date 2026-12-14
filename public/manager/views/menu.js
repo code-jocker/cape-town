@@ -122,7 +122,7 @@ function drawItems(list) {
       el(
         'tr',
         {},
-        el('td', {}, (i.image && i.image.thumbUrl) ? el('img', { class: 'thumb', src: i.image.thumbUrl, alt: '' }) : el('div', { class: 'thumb' })),
+        el('td', {}, (i.image && i.image.thumbUrl) ? el('img', { class: 'thumb', src: assetUrl(i.image.thumbUrl), alt: '' }) : el('div', { class: 'thumb' })),
         el('td', { text: (i.name && i.name.en) || '' }),
         el('td', { text: catName(i.category) }),
         el('td', { text: money(i.price, currency) }),

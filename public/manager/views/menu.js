@@ -20,7 +20,8 @@ export async function render(root) {
     'div',
     { class: 'toolbar' },
     el('button', { class: 'btn btn-primary btn-sm', id: 'new-item', text: '+ New item' }),
-    el('button', { class: 'btn btn-ghost btn-sm', id: 'new-cat', text: '+ New category' })
+    el('button', { class: 'btn btn-ghost btn-sm', id: 'new-cat', text: '+ New category' }),
+    el('button', { class: 'btn btn-ghost btn-sm', id: 'stock-history', text: 'Stock history' })
   );
   const catPanel = el('div', { class: 'panel' }, el('h3', { text: 'Categories' }));
   const catList = el('div', { id: 'cat-list' });
@@ -32,6 +33,7 @@ export async function render(root) {
 
   $('#new-item', root).addEventListener('click', () => itemEditor(null));
   $('#new-cat', root).addEventListener('click', () => categoryEditor(null));
+  $('#stock-history', root).addEventListener('click', showStockHistory);
 
   drawCats(catList);
   drawItems(itemList);
@@ -61,6 +63,33 @@ export async function render(root) {
   });
 }
 
+async function showStockHistory() {
+  try {
+    const result = await api('/api/menu/stock-movements?limit=50');
+    const rows = result.rows || [];
+    const table = el('table', { class: 'data-table' });
+    table.append(el('thead', {}, el('tr', {}, ['Date', 'Menu item', 'Movement', 'Before → after', 'Reason', 'Staff'].map((label) => el('th', { text: label })))));
+    const body = el('tbody');
+    for (const movement of rows) {
+      const itemName = movement.menuItem?.name?.en || 'Deleted menu item';
+      const orderLabel = movement.order?.orderNumber ? 'Order ' + movement.order.orderNumber : '';
+      body.append(el('tr', {},
+        el('td', { text: new Date(movement.createdAt).toLocaleString() }),
+        el('td', { text: itemName }),
+        el('td', { text: movement.type.replaceAll('_', ' ') + ' (' + movement.quantity + ')' }),
+        el('td', { text: movement.beforeQuantity + ' → ' + movement.afterQuantity }),
+        el('td', { text: [movement.reason, orderLabel].filter(Boolean).join(' · ') || '—' }),
+        el('td', { text: movement.performedBy?.name || 'System' })
+      ));
+    }
+    if (!rows.length) body.append(el('tr', {}, el('td', { colspan: '6', text: 'No stock movements recorded yet.' })));
+    table.append(body);
+    const content = el('div', { style: 'max-width:100%;overflow:auto' }, table);
+    openModal({ title: 'Stock movement history', body: content, footer: [el('button', { class: 'btn btn-primary', text: 'Close', onclick: closeModal })] });
+  } catch (err) {
+    toast(err.message || 'Could not load stock history');
+  }
+}
 async function reload() {
   const [c, i] = await Promise.all([api('/api/menu/categories'), api('/api/menu/items')]);
   categories = c;

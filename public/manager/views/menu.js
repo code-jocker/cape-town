@@ -229,6 +229,25 @@ function itemEditor(item) {
     }
   });
 
+  // Import a Pixabay CDN image URL and store a local optimized copy.
+  const remoteImageUrl = el('input', { class: 'input', placeholder: 'Paste a Pixabay image URL…' });
+  const importImageBtn = el('button', { class: 'btn btn-ghost btn-sm', text: 'Import image URL' });
+  importImageBtn.addEventListener('click', async () => {
+    const url = remoteImageUrl.value.trim();
+    if (!url) return toast('Paste a Pixabay image URL first');
+    importImageBtn.disabled = true;
+    try {
+      const data = await api('/api/upload/image/url', { method: 'POST', body: { url } });
+      image = data;
+      preview.src = assetUrl(image.thumbUrl);
+      toast('Image imported and optimized');
+    } catch (err) {
+      toast(err.message || 'Image import failed');
+    } finally {
+      importImageBtn.disabled = false;
+    }
+  });
+
   // options editor
   let options = ((item && item.options) || []).map((o) => ({ ...o, choices: o.choices.map((c) => ({ ...c })) }));
   const optWrap = el('div', { class: 'full' });
@@ -282,7 +301,7 @@ function itemEditor(item) {
     field('Available from', f.from),
     field('Available to', f.to),
     field('Tags (comma sep)', f.tags, { full: true }),
-    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center' }, preview, file),
+    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, preview, file, remoteImageUrl, importImageBtn),
     el('label', { class: 'form-field' }, el('span', { text: 'Is available' }), f.available),
     el('label', { class: 'form-field' }, el('span', { text: 'Track stock' }), f.trackStock),
     field('Stock qty', f.stockQty),

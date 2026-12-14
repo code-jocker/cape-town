@@ -21,7 +21,7 @@ The Firebase client uses `https://cape-town-backend.onrender.com` as its API and
 
 Set these environment variables in the Render Dashboard (never commit secrets):
 - `NODE_ENV=production`
-- `BASE_URL=https://cape-town-backend.onrender.com` (API origin)\n- `FRONTEND_URL=https://digital-menu-scan.web.app` (customer-facing QR destination)
+- `BASE_URL=https://cape-town-backend.onrender.com` (API origin)\n- `FRONTEND_URL=https://digital-menu-scan.web.app` (optional override; this is the production default)
 - `MONGODB_URI`: Atlas connection string for the business database
 - `JWT_SECRET` and `TABLE_TOKEN_SECRET`: different random values, each at least 32 characters
 - `JWT_EXPIRES=7d`

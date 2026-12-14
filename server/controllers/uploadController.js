@@ -50,7 +50,7 @@ export const downloadImage = asyncWrap(async (req, res) => {
   try {
     response = await fetch(parsed, {
       redirect: 'error',
-      signal: AbortSignal.timeout(8000),
+      signal: globalThis.AbortSignal.timeout(8000),
       headers: { 'User-Agent': 'CapeTownMenu/1.0' }
     });
   } catch {

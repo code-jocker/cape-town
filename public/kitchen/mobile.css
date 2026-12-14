@@ -13,3 +13,10 @@
  .k-summary{padding-inline:12px}
 }
 @media(prefers-reduced-motion:reduce){.k-mobile-nav *{transition:none!important}}
+
+@media(max-width:768px){.board{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.col-body{max-height:none;overflow:visible}.ticket{touch-action:pan-y}.t-actions .btn,.k-item-line button{min-height:44px}}
+@media(min-width:769px) and (orientation:landscape){.board{grid-template-columns:repeat(3,minmax(280px,1fr))}.col-body{max-height:calc(100vh - 250px)}}
+
+.k-mobile-nav button{position:relative}
+.k-mobile-count{position:absolute;top:2px;right:calc(50% - 27px);min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#b91c1c;color:#fff;font-size:.62rem;font-weight:900;line-height:17px;text-align:center}
+.k-mobile-count[hidden]{display:none}

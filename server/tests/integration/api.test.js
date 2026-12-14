@@ -43,6 +43,8 @@ let tokenA; // table 1 QR token
 let tokenB; // table 2 QR token
 let simpleItem;
 let optionItem;
+let barItem;
+let dessertItem;
 const cookies = {}; // role -> "ep_token=..."
 
 async function login(username, password) {
@@ -87,6 +89,22 @@ test('integration: API contract end to end', async (t) => {
       trackStock: true,
       stockQty: 5,
       sortOrder: 0
+    });
+    barItem = await MenuItem.create({
+      name: { en: 'Fresh Juice' },
+      price: 2500,
+      category: cat._id,
+      station: 'bar',
+      isAvailable: true,
+      sortOrder: 2
+    });
+    dessertItem = await MenuItem.create({
+      name: { en: 'Chocolate Cake' },
+      price: 3000,
+      category: cat._id,
+      station: 'dessert',
+      isAvailable: true,
+      sortOrder: 3
     });
     optionItem = await MenuItem.create({
       name: { en: 'Steak' },
@@ -203,6 +221,50 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(dup.body.data.order.id, orderId);
   });
 
+  await t.test('only managers can set kitchen order priority', async () => {
+    const forbidden = await request(app).patch('/api/orders/' + orderId + '/priority')
+      .set('Cookie', cookies.chef).send({ priority: 'urgent' });
+    assert.equal(forbidden.status, 403);
+    const updated = await request(app).patch('/api/orders/' + orderId + '/priority')
+      .set('Cookie', cookies.manager).send({ priority: 'vip' });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.data.priority, 'vip');
+  });
+
+  await t.test('kitchen stations complete items independently before order is ready', async () => {
+    const created = await request(app)
+      .post('/api/public/orders')
+      .set('x-table-token', tokenB)
+      .send({
+        items: [
+          { menuItemId: String(barItem._id), quantity: 1 },
+          { menuItemId: String(dessertItem._id), quantity: 1 }
+        ],
+        idempotencyKey: 'itest-station-' + Date.now()
+      });
+    assert.equal(created.status, 201);
+    const id = created.body.data.order.id;
+    const patch = (status) => request(app).patch('/api/orders/' + id + '/status')
+      .set('Cookie', cookies.chef).send({ status });
+    assert.equal((await patch('accepted')).status, 200);
+    assert.equal((await patch('preparing')).status, 200);
+    assert.equal((await patch('ready')).status, 409, 'whole order cannot be marked ready while station items are pending');
+
+    const itemPatch = (index, status) => request(app)
+      .patch('/api/orders/' + id + '/items/' + index + '/preparation')
+      .set('Cookie', cookies.chef).send({ status });
+
+    assert.equal((await itemPatch(0, 'preparing')).status, 200);
+    const firstReady = await itemPatch(0, 'ready');
+    assert.equal(firstReady.status, 200);
+    assert.equal(firstReady.body.data.status, 'preparing', 'one station finishing must not complete the full order');
+
+    assert.equal((await itemPatch(1, 'preparing')).status, 200);
+    const allReady = await itemPatch(1, 'ready');
+    assert.equal(allReady.status, 200);
+    assert.equal(allReady.body.data.status, 'ready', 'order becomes ready after every station item is ready');
+  });
+
   await t.test('order missing a required option is rejected', async () => {
     const res = await request(app)
       .post('/api/public/orders')
@@ -231,7 +293,9 @@ test('integration: API contract end to end', async (t) => {
 
     assert.equal((await patch('accepted', cookies.chef)).status, 200);
     assert.equal((await patch('preparing', cookies.chef)).status, 200);
-    assert.equal((await patch('ready', cookies.chef)).status, 200);
+    const itemPatch = (status) => request(app).patch(`/api/orders/${orderId}/items/0/preparation`).set('Cookie', cookies.chef).send({ status });
+    assert.equal((await itemPatch('preparing')).status, 200);
+    assert.equal((await itemPatch('ready')).status, 200);
 
     // ready -> accepted is not a legal transition.
     const illegal = await patch('accepted', cookies.chef);
@@ -272,7 +336,9 @@ test('integration: API contract end to end', async (t) => {
       .send({ status });
     assert.equal((await patch('accepted')).status, 200);
     assert.equal((await patch('preparing')).status, 200);
-    assert.equal((await patch('ready')).status, 200);
+    const itemPatch = (status) => request(app).patch(`/api/orders/${secondOrderId}/items/0/preparation`).set('Cookie', cookies.chef).send({ status });
+    assert.equal((await itemPatch('preparing')).status, 200);
+    assert.equal((await itemPatch('ready')).status, 200);
 
     const paid = await request(app)
       .post(`/api/sessions/${tableSession._id}/pay`)

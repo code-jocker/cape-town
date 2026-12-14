@@ -18,11 +18,17 @@ const state = {
   currency: 'RWF',
   station: 'all',
   shift: false,
-  me: null
+  me: null,
+  loading: true,
+  lastSync: null,
+  refreshSequence: 0,
+  loadedOnce: false,
+  notifiedOrders: new Set(),
+  actionLocks: new Set()
 };
 
 const COLUMN = { pending: 'new', accepted: 'new', preparing: 'preparing', ready: 'ready' };
-const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
+const NEXT = { pending: 'accepted', accepted: 'preparing' };
 const ACTION_LABEL = { accepted: 'Accept', preparing: 'Start', ready: 'Mark ready', served: 'Served' };
 
 function columnOf(status) {
@@ -36,12 +42,49 @@ function stationMatch(order) {
 
 /* ---------------- data ---------------- */
 async function refresh() {
+  const sequence = ++state.refreshSequence;
+  if (!state.loadedOnce) { state.loading = true; renderConnection(); }
   try {
-    const data = await api('/api/orders?status=active&limit=100');
-    state.orders = new Map(data.orders.map((o) => [String(o._id), o]));
+    const firstPage = await api('/api/orders?status=active&limit=100&page=1');
+    const allOrders = [...(firstPage.orders || [])];
+    for (let page = 2; page <= Math.min(firstPage.pages || 1, 20); page += 1) {
+      const nextPage = await api('/api/orders?status=active&limit=100&page=' + page);
+      allOrders.push(...(nextPage.orders || []));
+    }
+    if (sequence !== state.refreshSequence) return;
+    const incoming = new Map(allOrders.map((o) => [String(o._id), o]));
+    if (state.loadedOnce) {
+      for (const [id, order] of incoming) {
+        if (!state.orders.has(id) && order.status === 'pending' && !state.notifiedOrders.has(id)) {
+          alertNewOrder({ id, no: order.orderNumber, table: order.table?.number, source: 'poll' });
+        }
+      }
+    }
+    state.orders = incoming;
+    state.loadedOnce = true;
+    state.loading = false;
+    state.lastSync = new Date();
     render();
+    renderConnection();
   } catch (e) {
-    /* keep the last good board on a transient error */
+    if (sequence !== state.refreshSequence) return;
+    state.loading = false;
+    renderConnection(e?.message || 'Unable to synchronize orders');
+  }
+}
+
+function renderConnection(error = '') {
+  const node = $('#k-connection');
+  const sync = $('#k-sync');
+  if (!node) return;
+  const online = navigator.onLine && !error;
+  node.classList.toggle('is-offline', !online);
+  node.textContent = online ? '● Live' : '● Connection issue';
+  if (sync) sync.textContent = state.lastSync ? 'Last sync ' + state.lastSync.toLocaleTimeString() : (state.loading ? 'Connecting…' : 'Not synchronized');
+  const warning = $('#k-load-error');
+  if (warning) {
+    warning.hidden = !error;
+    warning.textContent = error ? 'Orders could not refresh: ' + error + '. Your last board is preserved. Retry below.' : '';
   }
 }
 
@@ -67,16 +110,23 @@ function minutesSince(iso) {
   return (Date.now() - new Date(iso).getTime()) / 60000;
 }
 
+function preparationStartedAt(order) {
+  const starts = (order.items || []).map((item) => item.startedAt).filter(Boolean).map((value) => new Date(value));
+  return starts.length ? new Date(Math.min(...starts.map((value) => value.getTime()))) : new Date(order.createdAt);
+}
+
 function ticketClass(order) {
-  if (order.status === 'ready') return 'ticket ready';
-  const m = minutesSince(order.createdAt);
-  if (m >= state.lateMin) return 'ticket late';
-  if (m >= state.warnMin) return 'ticket warn';
-  return 'ticket';
+  const priorityClass = (order.priority && order.priority !== 'normal') ? ' priority-' + order.priority : '';
+  if (order.status === 'ready') return 'ticket ready' + priorityClass;
+  const m = minutesSince(order.status === 'preparing' ? preparationStartedAt(order) : order.createdAt);
+  if (m >= state.lateMin) return 'ticket late' + priorityClass;
+  if (m >= state.warnMin) return 'ticket warn' + priorityClass;
+  return 'ticket' + priorityClass;
 }
 
 function timerText(order) {
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 1000));
+  const start = order.status === 'preparing' ? preparationStartedAt(order) : new Date(order.createdAt);
+  const secs = Math.max(0, Math.floor((Date.now() - start.getTime()) / 1000));
   const m = Math.floor(secs / 60);
   const s = secs % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
@@ -86,14 +136,30 @@ function buildTicket(order) {
   const items = (order.items || []).filter((i) => state.station === 'all' || i.station === state.station);
   const lis = items.map((i) => {
     const opts = (i.selectedOptions || []).flatMap((o) => o.choices.map((c) => c.label));
-    const li = el('li', {}, el('span', { class: 'qty', text: `${i.quantity}×` }), el('span', { text: (i.nameSnapshot && i.nameSnapshot.en) || 'Item' }));
+    const lineStatus = i.prepStatus || 'queued';
+    const li = el('li', { class: 'k-item-line status-' + lineStatus },
+      el('span', { class: 'qty', text: i.quantity + '×' }),
+      el('span', { class: 'k-item-name', text: (i.nameSnapshot && i.nameSnapshot.en) || 'Item' }),
+      el('span', { class: 'k-item-status', text: lineStatus === 'queued' ? 'Waiting' : lineStatus })
+    );
+    if (order.status === 'preparing' && (state.station === 'all' || i.station === state.station)) {
+      const index = (order.items || []).indexOf(i);
+      const action = lineStatus === 'queued' || lineStatus === 'paused' ? 'preparing' : lineStatus === 'preparing' ? 'ready' : '';
+      if (action) li.append(el('button', { class: 'btn btn-sm k-item-action', 'data-act': 'item-status', 'data-index': String(index), 'data-status': action, 'data-id': String(order._id), text: action === 'preparing' ? (lineStatus === 'paused' ? 'Resume' : 'Start item') : 'Item ready' }));
+      if (lineStatus === 'preparing') li.append(el('button', { class: 'btn btn-ghost btn-sm k-item-pause', 'data-act': 'item-status', 'data-index': String(index), 'data-status': 'paused', 'data-id': String(order._id), text: 'Pause' }));
+    }
     if (opts.length) li.append(el('span', { class: 'opts', text: `· ${opts.join(', ')}` }));
-    if (i.note) li.append(el('div', { class: 't-note', text: i.note }));
+    if (i.allergens && i.allergens.length) li.append(el('strong', { class: 't-allergen', text: '⚠ ALLERGENS: ' + i.allergens.join(', ') }));
+    if (i.note) li.append(el('div', { class: 't-note', text: 'Special instruction: ' + i.note }));
     return li;
   });
 
   const stations = [...new Set((order.items || []).map((i) => i.station))].join(' · ');
   const actions = el('div', { class: 't-actions' });
+  const priority = order.priority || 'normal';
+  if (state.me?.role === 'manager' && !['served', 'paid', 'cancelled'].includes(order.status)) {
+    actions.append(el('button', { class: 'btn btn-ghost btn-sm', 'data-act': 'priority', 'data-id': String(order._id), text: 'Priority: ' + priority.toUpperCase() }));
+  }
   const next = NEXT[order.status];
   if (next) {
     actions.append(el('button', { class: 'btn btn-success', 'data-act': next, 'data-id': String(order._id), text: ACTION_LABEL[next] }));
@@ -128,7 +194,7 @@ function render() {
     const body = $(`[data-body="${col}"]`);
     const list = [...state.orders.values()]
       .filter((o) => columnOf(o.status) === col && stationMatch(o))
-      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      .sort((a, b) => ({ vip: 0, urgent: 1, normal: 2 }[a.priority || 'normal'] - ({ vip: 0, urgent: 1, normal: 2 }[b.priority || 'normal'])) || (new Date(a.createdAt) - new Date(b.createdAt)));
     body.innerHTML = '';
     if (!list.length) {
       body.append(el('div', { class: 'col-empty', text: '—' }));
@@ -155,6 +221,8 @@ function renderSummary() {
 
 /* ---------------- actions ---------------- */
 async function doStatus(id, status) {
+  if (state.actionLocks.has(String(id))) return;
+  state.actionLocks.add(String(id));
   const card = $(`.ticket[data-id="${id}"]`);
   if (card) card.style.opacity = '0.5';
   try {
@@ -163,6 +231,8 @@ async function doStatus(id, status) {
   } catch (err) {
     toast(err.message || 'Update failed');
     await refresh();
+  } finally {
+    state.actionLocks.delete(String(id));
   }
 }
 
@@ -216,8 +286,43 @@ delegate($('#board'), 'click', '[data-act]', (e, btn) => {
   const { act, id } = btn.dataset;
   if (act === 'cancel') return doCancel(id);
   if (act === 'print') return printTicket(id);
+  if (act === 'item-status') return updateItemStatus(id, Number(btn.dataset.index), btn.dataset.status, btn);
+  if (act === 'priority') return cyclePriority(id, btn);
   doStatus(id, act);
 });
+
+async function cyclePriority(id, button) {
+  const order = state.orders.get(String(id));
+  if (!order || state.me?.role !== 'manager') return;
+  const next = ({ normal: 'urgent', urgent: 'vip', vip: 'normal' })[order.priority || 'normal'];
+  if (button) button.disabled = true;
+  try {
+    await api('/api/orders/' + id + '/priority', { method: 'PATCH', body: { priority: next } });
+    await refresh();
+    toast('Order priority set to ' + next.toUpperCase());
+  } catch (err) {
+    toast(err.message || 'Priority update failed');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function updateItemStatus(id, index, status, button) {
+  const key = String(id) + ':' + String(index);
+  if (state.actionLocks.has(key)) return;
+  state.actionLocks.add(key);
+  if (button) button.disabled = true;
+  try {
+    await api('/api/orders/' + id + '/items/' + index + '/preparation', { method: 'PATCH', body: { status } });
+    await refresh();
+  } catch (err) {
+    toast(err.message || 'Item update failed');
+    await refresh();
+  } finally {
+    state.actionLocks.delete(key);
+    if (button) button.disabled = false;
+  }
+}
 
 /* ---------------- stock panel ---------------- */
 let stockItems = [];
@@ -274,6 +379,7 @@ delegate($('#stock-list'), 'click', '.switch', async (e, btn) => {
 $('#stock-search').addEventListener('input', (e) => renderStock(e.target.value));
 $('#stock-close').addEventListener('click', () => ($('#stock-panel').hidden = true));
 $('#stock-btn').addEventListener('click', openStock);
+$('#k-retry')?.addEventListener('click', () => refresh());
 
 /* ---------------- station filter ---------------- */
 delegate($('#station-filter'), 'click', '.chip', (e, chip) => {
@@ -317,6 +423,9 @@ $('#shift-btn').addEventListener('click', () => {
 });
 
 function alertNewOrder(payload) {
+  const id = String(payload.id || payload.orderId || payload.no || '');
+  if (id && state.notifiedOrders.has(id)) return;
+  if (id) state.notifiedOrders.add(id);
   if (!state.shift || !audioEnabled()) return;
   playNewOrder();
   vibrate([200, 100, 200]);
@@ -355,7 +464,7 @@ async function boot() {
   tick();
   setInterval(tick, 1000);
   // Polling safety net in case a socket event is missed.
-  setInterval(refresh, 15000);
+  setInterval(refresh, 8000);
 
   on('order:new', (p) => {
     alertNewOrder(p);
@@ -364,6 +473,8 @@ async function boot() {
   on('order:updated', () => scheduleRefresh());
   on('order:ready', () => scheduleRefresh());
   setOnReconnect(refresh);
+  window.addEventListener('online', () => { renderConnection(); refresh(); });
+  window.addEventListener('offline', () => renderConnection('Device is offline'));
 
   connectSocket({ mode: 'staff', onReady: refresh })
     .catch(() => toast('Live updates unavailable. Kitchen polling remains active.'));

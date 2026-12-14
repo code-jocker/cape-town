@@ -47,8 +47,14 @@ const itemSnapshotSchema = new Schema(
       }
     ],
     note: { type: String, maxlength: 200, default: '' },
+    allergens: { type: [String], default: [] },
     station: { type: String, enum: ['kitchen', 'bar', 'dessert'], default: 'kitchen' },
-    trackStock: { type: Boolean, default: false }
+    trackStock: { type: Boolean, default: false },
+    prepStatus: { type: String, enum: ['queued', 'preparing', 'paused', 'ready'], default: 'queued' },
+    assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    startedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+    prepHistory: [{ status: String, at: { type: Date, default: Date.now }, by: String, byRole: String }]
   },
   { _id: false }
 );
@@ -65,6 +71,7 @@ const orderSchema = new Schema(
     tax: { type: Number, default: 0, min: 0 },
     serviceCharge: { type: Number, default: 0, min: 0 },
     total: { type: Number, required: true, min: 0 },
+    priority: { type: String, enum: ['normal', 'urgent', 'vip'], default: 'normal', index: true },
     status: {
       type: String,
       enum: ORDER_STATUSES,

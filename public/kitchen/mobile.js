@@ -33,9 +33,25 @@ if (nav) {
     glyph.textContent = icon;
     const text = document.createElement('span');
     text.textContent = label;
-    button.append(glyph, text);
+    const badge = document.createElement('span');
+    badge.className = 'k-mobile-count';
+    badge.dataset.countFor = key;
+    badge.hidden = true;
+    button.append(glyph, text, badge);
     button.addEventListener('click', () => activate(key));
     nav.append(button);
   }
   activate('new');
+  function syncCounts() {
+    for (const key of ['new', 'preparing', 'ready']) {
+      const source = document.querySelector('[data-count="' + key + '"]');
+      const badge = nav.querySelector('[data-count-for="' + key + '"]');
+      if (!source || !badge) continue;
+      const value = Number(source.textContent || 0);
+      badge.textContent = value > 99 ? '99+' : String(value);
+      badge.hidden = value === 0;
+    }
+  }
+  syncCounts();
+  window.setInterval(syncCounts, 1500);
 }

@@ -1,7 +1,7 @@
 import { Order, ACTIVE_STATUSES } from '../models/Order.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
-import { transitionOrder, payOrder, getStats } from '../services/orderService.js';
+import { transitionOrder, payOrder, getStats, updateItemPreparation } from '../services/orderService.js';
 import { audit } from '../models/AuditLog.js';
 
 const PAGE_MAX = 100;
@@ -57,6 +57,31 @@ export const getOrder = asyncWrap(async (req, res) => {
 /** PATCH /api/orders/:id/status — chef, waiter, manager. */
 export const patchStatus = asyncWrap(async (req, res) => {
   const order = await transitionOrder(req.params.id, req.body.status, req.staff, req.body.reason || '');
+  res.json({ ok: true, data: order });
+});
+
+/** PATCH /api/orders/:id/items/:itemIndex/preparation — independent station item workflow. */
+export const patchItemPreparation = asyncWrap(async (req, res) => {
+  const itemIndex = Number.parseInt(req.params.itemIndex, 10);
+  if (!Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex > 49) {
+    throw new AppError('INVALID_ITEM_INDEX', 'Invalid order item index', 400);
+  }
+  const order = await updateItemPreparation(req.params.id, itemIndex, req.body.status, req.staff);
+  res.json({ ok: true, data: order });
+});
+
+/** PATCH /api/orders/:id/priority — manager-only kitchen priority control. */
+export const patchPriority = asyncWrap(async (req, res) => {
+  const before = await Order.findById(req.params.id).select('priority status').lean();
+  if (!before) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+  if (['paid', 'cancelled', 'served'].includes(before.status)) throw new AppError('ORDER_LOCKED', 'Completed orders cannot be reprioritized', 409);
+  const order = await Order.findOneAndUpdate(
+    { _id: req.params.id, status: before.status },
+    { $set: { priority: req.body.priority } },
+    { new: true }
+  ).lean();
+  if (!order) throw new AppError('ORDER_ALREADY_UPDATED', 'The order changed. Refresh and try again.', 409);
+  await audit(req.staff, 'order.priority', 'Order', req.params.id, { priority: before.priority || 'normal' }, { priority: order.priority });
   res.json({ ok: true, data: order });
 });
 

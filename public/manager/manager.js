@@ -20,7 +20,6 @@ const NAV = [
 ];
 
 const liveListeners = new Set();
-let current = null;
 
 /** Views can subscribe to live stats pushes. Returns an unsubscribe fn. */
 export function onLiveStats(fn) {
@@ -54,7 +53,6 @@ async function router() {
   try {
     const mod = await item.load();
     root.innerHTML = '';
-    current = mod;
     await mod.render(root);
   } catch (err) {
     root.innerHTML = '';

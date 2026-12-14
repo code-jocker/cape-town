@@ -18,11 +18,17 @@ const state = {
   currency: 'RWF',
   station: 'all',
   shift: false,
-  me: null
+  me: null,
+  loading: true,
+  lastSync: null,
+  refreshSequence: 0,
+  loadedOnce: false,
+  notifiedOrders: new Set(),
+  actionLocks: new Set()
 };
 
 const COLUMN = { pending: 'new', accepted: 'new', preparing: 'preparing', ready: 'ready' };
-const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
+const NEXT = { pending: 'accepted', accepted: 'preparing' };
 const ACTION_LABEL = { accepted: 'Accept', preparing: 'Start', ready: 'Mark ready', served: 'Served' };
 
 function columnOf(status) {
@@ -36,12 +42,45 @@ function stationMatch(order) {
 
 /* ---------------- data ---------------- */
 async function refresh() {
+  const sequence = ++state.refreshSequence;
+  if (!state.loadedOnce) { state.loading = true; renderConnection(); }
   try {
-    const data = await api('/api/orders?status=active&limit=100');
-    state.orders = new Map(data.orders.map((o) => [String(o._id), o]));
+    const data = await api('/api/orders?status=active&limit=100&page=1');
+    if (sequence !== state.refreshSequence) return;
+    const incoming = new Map((data.orders || []).map((o) => [String(o._id), o]));
+    if (state.loadedOnce) {
+      for (const [id, order] of incoming) {
+        if (!state.orders.has(id) && order.status === 'pending' && !state.notifiedOrders.has(id)) {
+          state.notifiedOrders.add(id);
+          alertNewOrder({ id, no: order.orderNumber, table: order.table?.number });
+        }
+      }
+    }
+    state.orders = incoming;
+    state.loadedOnce = true;
+    state.loading = false;
+    state.lastSync = new Date();
     render();
+    renderConnection();
   } catch (e) {
-    /* keep the last good board on a transient error */
+    if (sequence !== state.refreshSequence) return;
+    state.loading = false;
+    renderConnection(e?.message || 'Unable to synchronize orders');
+  }
+}
+
+function renderConnection(error = '') {
+  const node = $('#k-connection');
+  const sync = $('#k-sync');
+  if (!node) return;
+  const online = navigator.onLine && !error;
+  node.classList.toggle('is-offline', !online);
+  node.textContent = online ? '● Live' : '● Connection issue';
+  if (sync) sync.textContent = state.lastSync ? 'Last sync ' + state.lastSync.toLocaleTimeString() : (state.loading ? 'Connecting…' : 'Not synchronized');
+  const warning = $('#k-load-error');
+  if (warning) {
+    warning.hidden = !error;
+    warning.textContent = error ? 'Orders could not refresh: ' + error + '. Your last board is preserved. Retry below.' : '';
   }
 }
 

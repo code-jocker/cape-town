@@ -336,7 +336,7 @@ function itemEditor(item) {
     field('Available from', f.from),
     field('Available to', f.to),
     field('Tags (comma sep)', f.tags, { full: true }),
-    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, file, remoteImageUrl, importImageBtn),
+    el('div', { class: 'full image-editor-tools', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, previewWrap, file, cloudinaryLibrary, useCloudinaryImage, remoteImageUrl, importImageBtn),
     el('label', { class: 'form-field' }, el('span', { text: 'Is available' }), f.available),
     el('label', { class: 'form-field' }, el('span', { text: 'Track stock' }), f.trackStock),
     field('Stock qty', f.stockQty),

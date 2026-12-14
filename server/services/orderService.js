@@ -431,7 +431,7 @@ export async function getStats() {
       return TableSession.countDocuments({ status: 'open' });
     })(),
     Order.aggregate([
-      { $match: { createdAt: { $gte: todayStart }, status: { $ne: 'cancelled' } } },
+      { $match: { createdAt: { $gte: todayStart }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
       { $group: { _id: null, revenue: { $sum: '$total' }, count: { $sum: 1 } } }
     ]),
     Order.aggregate([

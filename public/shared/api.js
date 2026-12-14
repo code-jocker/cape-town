@@ -15,7 +15,14 @@ export const API_BASE_URL = (window.CAPE_TOWN_API_URL || 'https://cape-town-back
 
 export function apiUrl(path) {
   if (!path) return API_BASE_URL;
-  if (/^https?:\/\//i.test(path)) return path;
+  if (/^https?:\/\//i.test(path)) {
+    // Cloudinary's automatic format/quality and bounded width keep QR menus
+    // fast on mobile without changing the stored original asset URL.
+    if (/^https:\/\/res\.cloudinary\.com\//i.test(path) && /\/image\/upload\//.test(path) && !/\/image\/upload\/[^/]*,/.test(path)) {
+      return path.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_640,c_limit/');
+    }
+    return path;
+  }
   return API_BASE_URL + (path.startsWith('/') ? path : '/' + path);
 }
 

@@ -229,6 +229,7 @@ test('integration: API contract end to end', async (t) => {
       .set('Cookie', cookies.chef).send({ status });
     assert.equal((await patch('accepted')).status, 200);
     assert.equal((await patch('preparing')).status, 200);
+    assert.equal((await patch('ready')).status, 409, 'whole order cannot be marked ready while station items are pending');
 
     const itemPatch = (index, status) => request(app)
       .patch('/api/orders/' + id + '/items/' + index + '/preparation')

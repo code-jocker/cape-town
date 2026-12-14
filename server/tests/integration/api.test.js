@@ -37,6 +37,8 @@ const { MenuItem } = await import('../../models/MenuItem.js');
 const { Settings } = await import('../../models/Settings.js');
 const { TableSession } = await import('../../models/TableSession.js');
 const { StockMovement } = await import('../../models/StockMovement.js');
+const { Ingredient } = await import('../../models/Ingredient.js');
+const { IngredientMovement } = await import('../../models/IngredientMovement.js');
 
 let app;
 let tokenA; // table 1 QR token
@@ -157,6 +159,38 @@ test('integration: API contract end to end', async (t) => {
     const res = await request(app).get('/api/auth/me').set('Cookie', cookies.chef);
     assert.equal(res.status, 200);
     assert.equal(res.body.data.role, 'chef');
+  });
+
+  await t.test('manager inventory supports suppliers, purchase receiving, wastage and stocktake', async () => {
+    const denied = await request(app).get('/api/inventory/ingredients').set('Cookie', cookies.chef);
+    assert.equal(denied.status, 403);
+    const created = await request(app).post('/api/inventory/ingredients').set('Cookie', cookies.manager)
+      .send({ name: 'Test cooking oil', unit: 'l', currentStock: 2, reorderLevel: 1, averageUnitCost: 1000 });
+    assert.equal(created.status, 201);
+    const ingredient = created.body.data;
+    const supplier = await request(app).post('/api/inventory/suppliers').set('Cookie', cookies.manager)
+      .send({ name: 'Test supplier', phone: '+250700000000' });
+    assert.equal(supplier.status, 201);
+    const po = await request(app).post('/api/inventory/purchases').set('Cookie', cookies.manager)
+      .send({ supplier: supplier.body.data._id, lines: [{ ingredient: ingredient._id, quantity: 3, unitCost: 1200 }] });
+    assert.equal(po.status, 201);
+    const received = await request(app).post('/api/inventory/purchases/' + po.body.data._id + '/receive')
+      .set('Cookie', cookies.manager).send({ idempotencyKey: 'receipt-test-key-0001', lines: [{ ingredient: ingredient._id, quantity: 3 }] });
+    assert.equal(received.status, 200);
+    assert.equal(received.body.data.status, 'received');
+    const duplicateReceipt = await request(app).post('/api/inventory/purchases/' + po.body.data._id + '/receive').set('Cookie', cookies.manager).send({ idempotencyKey: 'receipt-test-key-0001', lines: [{ ingredient: ingredient._id, quantity: 3 }] });
+    assert.equal(duplicateReceipt.status, 409);
+    const adjusted = await request(app).post('/api/inventory/ingredients/' + ingredient._id + '/wastage')
+      .set('Cookie', cookies.manager).send({ quantity: 1, reason: 'Damaged container' });
+    assert.equal(adjusted.status, 200);
+    assert.equal(adjusted.body.data.currentStock, 4);
+    const stocktake = await request(app).post('/api/inventory/stocktake').set('Cookie', cookies.manager)
+      .send({ reason: 'Weekly count', entries: [{ ingredient: ingredient._id, counted: 3.5 }] });
+    assert.equal(stocktake.status, 200);
+    assert.equal(stocktake.body.data[0].after, 3.5);
+    const movements = await request(app).get('/api/inventory/movements?ingredient=' + ingredient._id).set('Cookie', cookies.manager);
+    assert.equal(movements.status, 200);
+    assert.ok(movements.body.data.length >= 4);
   });
 
   await t.test('logout expires the staff authentication cookie', async () => {
@@ -371,6 +405,8 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(history.body.data.total, 3);
     assert.equal(history.body.data.rows[0].type, 'manual_adjustment');
 
+    const recipeIngredient = await Ingredient.create({ name: 'Recipe test salt', unit: 'g', currentStock: 10, reorderLevel: 1 });
+    await MenuItem.updateOne({ _id: simpleItem._id }, { $set: { recipeIngredients: [{ ingredient: recipeIngredient._id, quantity: 2 }] } });
     const cancelOrder = await request(app)
       .post('/api/public/orders')
       .set('x-table-token', tokenA)
@@ -379,12 +415,17 @@ test('integration: API contract end to end', async (t) => {
     const cancelId = cancelOrder.body.data.order.id;
     const accept = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'accepted' });
     assert.equal(accept.status, 200);
+    assert.equal((await Ingredient.findById(recipeIngredient._id).lean()).currentStock, 8);
     const preparing = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'preparing' });
     assert.equal(preparing.status, 200);
     const cancelled = await request(app).post(`/api/orders/${cancelId}/cancel`).set('Cookie', cookies.manager).send({ reason: 'Customer changed their mind' });
     assert.equal(cancelled.status, 200);
     const restored = await MenuItem.findById(simpleItem._id).lean();
     assert.equal(restored.stockQty, 5);
+    assert.equal((await Ingredient.findById(recipeIngredient._id).lean()).currentStock, 10);
+    const recipeMovements = await IngredientMovement.find({ ingredient: recipeIngredient._id }).lean();
+    assert.ok(recipeMovements.some((movement) => movement.type === 'recipe_consumption'));
+    assert.ok(recipeMovements.some((movement) => movement.type === 'recipe_restore'));
     const finalMovements = await StockMovement.find({ menuItem: simpleItem._id }).lean();
     assert.ok(finalMovements.some((movement) => movement.type === 'order_restore'));
     assert.equal(finalMovements.length, 5);

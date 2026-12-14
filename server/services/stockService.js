@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import { MenuItem } from '../models/MenuItem.js';
+import { Ingredient } from '../models/Ingredient.js';
+import { IngredientMovement } from '../models/IngredientMovement.js';
 import { StockMovement } from '../models/StockMovement.js';
 import { invalidateMenuCache } from '../middleware/cache.js';
 import { emitMenuAvailability } from '../sockets/emitter.js';
@@ -12,7 +14,7 @@ import { logger } from '../utils/logger.js';
  */
 export async function decrementStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
-  if (!tracked.length) return;
+  if (!tracked.length && !items.some((it) => (it.recipeIngredients || []).length)) return;
 
   const tx = await mongoose.startSession();
   const changed = [];
@@ -40,6 +42,30 @@ export async function decrementStockForItems(items, context = {}) {
 
       if (failed.length) {
         throw new AppError('OUT_OF_STOCK', `Not enough stock for: ${failed.join(', ')}`, 409);
+      }
+
+      const recipeTotals = new Map();
+      for (const item of items) {
+        for (const recipe of item.recipeIngredients || []) {
+          const key = String(recipe.ingredient);
+          const current = recipeTotals.get(key) || { ingredient: recipe.ingredient, quantity: 0 };
+          current.quantity += recipe.quantity * item.quantity;
+          recipeTotals.set(key, current);
+        }
+      }
+      for (const entry of recipeTotals.values()) {
+        const ingredient = await Ingredient.findOneAndUpdate(
+          { _id: entry.ingredient, currentStock: { $gte: entry.quantity }, isActive: true },
+          { $inc: { currentStock: -entry.quantity } },
+          { new: true, session: tx }
+        ).select('currentStock averageUnitCost').lean();
+        if (!ingredient) throw new AppError('INGREDIENT_OUT_OF_STOCK', 'Insufficient ingredient stock to accept this order', 409);
+        await IngredientMovement.create([{
+          ingredient: entry.ingredient, type: 'recipe_consumption', quantity: entry.quantity,
+          beforeQuantity: ingredient.currentStock + entry.quantity, afterQuantity: ingredient.currentStock,
+          unitCost: ingredient.averageUnitCost, reference: String(context.orderId || ''),
+          reason: 'Recipe ingredients consumed when order was accepted', performedBy: context.staffId || null
+        }], { session: tx });
       }
 
       await StockMovement.insertMany(changed.map((entry) => ({
@@ -74,7 +100,7 @@ export async function decrementStockForItems(items, context = {}) {
 /** Restore stock and record the reversal atomically after order cancellation. */
 export async function restoreStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
-  if (!tracked.length) return;
+  if (!tracked.length && !items.some((it) => (it.recipeIngredients || []).length)) return;
 
   const tx = await mongoose.startSession();
   const changed = [];
@@ -93,6 +119,27 @@ export async function restoreStockForItems(items, context = {}) {
           beforeQuantity: after.stockQty - item.quantity,
           afterQuantity: after.stockQty
         });
+      }
+
+      const recipeTotals = new Map();
+      for (const item of items) {
+        for (const recipe of item.recipeIngredients || []) {
+          const key = String(recipe.ingredient);
+          const current = recipeTotals.get(key) || { ingredient: recipe.ingredient, quantity: 0 };
+          current.quantity += recipe.quantity * item.quantity;
+          recipeTotals.set(key, current);
+        }
+      }
+      for (const entry of recipeTotals.values()) {
+        const ingredient = await Ingredient.findByIdAndUpdate(entry.ingredient,
+          { $inc: { currentStock: entry.quantity } }, { new: true, session: tx }).select('currentStock averageUnitCost').lean();
+        if (!ingredient) continue;
+        await IngredientMovement.create([{
+          ingredient: entry.ingredient, type: 'recipe_restore', quantity: entry.quantity,
+          beforeQuantity: ingredient.currentStock - entry.quantity, afterQuantity: ingredient.currentStock,
+          unitCost: ingredient.averageUnitCost, reference: String(context.orderId || ''),
+          reason: context.reason || 'Recipe ingredients restored after order cancellation', performedBy: context.staffId || null
+        }], { session: tx });
       }
 
       if (changed.length) {

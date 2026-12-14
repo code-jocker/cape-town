@@ -14,6 +14,7 @@ import reportRoutes from './reports.js';
 import uploadRoutes from './upload.js';
 import settingsRoutes from './settings.js';
 import promoRoutes from './promos.js';
+import inventoryRoutes from './inventory.js';
 
 const router = Router();
 
@@ -41,5 +42,6 @@ router.use('/reports', reportRoutes);
 router.use('/upload', uploadRoutes);
 router.use('/', settingsRoutes); // /settings, /audit-logs
 router.use('/promos', promoRoutes);
+router.use('/inventory', inventoryRoutes);
 
 export default router;

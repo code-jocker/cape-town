@@ -47,7 +47,8 @@ const menuItemSchema = new Schema(
     sortOrder: { type: Number, default: 0 },
     trackStock: { type: Boolean, default: false },
     stockQty: { type: Number, default: 0, min: 0 },
-    lowStockThreshold: { type: Number, default: 3, min: 0 }
+    lowStockThreshold: { type: Number, default: 3, min: 0 },
+    recipeIngredients: [{ ingredient: { type: Schema.Types.ObjectId, ref: 'Ingredient', required: true }, quantity: { type: Number, required: true, min: 0.000001 } }]
   },
   { timestamps: true }
 );

@@ -205,6 +205,8 @@ function renderSummary() {
 
 /* ---------------- actions ---------------- */
 async function doStatus(id, status) {
+  if (state.actionLocks.has(String(id))) return;
+  state.actionLocks.add(String(id));
   const card = $(`.ticket[data-id="${id}"]`);
   if (card) card.style.opacity = '0.5';
   try {
@@ -213,6 +215,8 @@ async function doStatus(id, status) {
   } catch (err) {
     toast(err.message || 'Update failed');
     await refresh();
+  } finally {
+    state.actionLocks.delete(String(id));
   }
 }
 
@@ -266,8 +270,26 @@ delegate($('#board'), 'click', '[data-act]', (e, btn) => {
   const { act, id } = btn.dataset;
   if (act === 'cancel') return doCancel(id);
   if (act === 'print') return printTicket(id);
+  if (act === 'item-status') return updateItemStatus(id, Number(btn.dataset.index), btn.dataset.status, btn);
   doStatus(id, act);
 });
+
+async function updateItemStatus(id, index, status, button) {
+  const key = String(id) + ':' + String(index);
+  if (state.actionLocks.has(key)) return;
+  state.actionLocks.add(key);
+  if (button) button.disabled = true;
+  try {
+    await api('/api/orders/' + id + '/items/' + index + '/preparation', { method: 'PATCH', body: { status } });
+    await refresh();
+  } catch (err) {
+    toast(err.message || 'Item update failed');
+    await refresh();
+  } finally {
+    state.actionLocks.delete(key);
+    if (button) button.disabled = false;
+  }
+}
 
 /* ---------------- stock panel ---------------- */
 let stockItems = [];
@@ -405,7 +427,7 @@ async function boot() {
   tick();
   setInterval(tick, 1000);
   // Polling safety net in case a socket event is missed.
-  setInterval(refresh, 15000);
+  setInterval(refresh, 8000);
 
   on('order:new', (p) => {
     alertNewOrder(p);
@@ -414,6 +436,8 @@ async function boot() {
   on('order:updated', () => scheduleRefresh());
   on('order:ready', () => scheduleRefresh());
   setOnReconnect(refresh);
+  window.addEventListener('online', () => { renderConnection(); refresh(); });
+  window.addEventListener('offline', () => renderConnection('Device is offline'));
 
   connectSocket({ mode: 'staff', onReady: refresh })
     .catch(() => toast('Live updates unavailable. Kitchen polling remains active.'));

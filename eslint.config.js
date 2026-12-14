@@ -25,6 +25,8 @@ export default [
         self: 'readonly',
         importScripts: 'readonly',
         AbortController: 'readonly',
+        AbortSignal: 'readonly',
+        process: 'readonly',
         console: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',

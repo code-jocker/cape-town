@@ -6,6 +6,16 @@
       "**/.*",
       "**/node_modules/**"
     ],
+    "rewrites": [
+      {
+        "source": "/",
+        "destination": "/login.html"
+      },
+      {
+        "source": "/menu",
+        "destination": "/customer/index.html"
+      }
+    ],
     "headers": [
       {
         "source": "/sw.js",

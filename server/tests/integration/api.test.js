@@ -35,6 +35,8 @@ const { Table } = await import('../../models/Table.js');
 const { Category } = await import('../../models/Category.js');
 const { MenuItem } = await import('../../models/MenuItem.js');
 const { Settings } = await import('../../models/Settings.js');
+const { TableSession } = await import('../../models/TableSession.js');
+const { StockMovement } = await import('../../models/StockMovement.js');
 
 let app;
 let tokenA; // table 1 QR token
@@ -82,6 +84,8 @@ test('integration: API contract end to end', async (t) => {
       category: cat._id,
       station: 'kitchen',
       isAvailable: true,
+      trackStock: true,
+      stockQty: 5,
       sortOrder: 0
     });
     optionItem = await MenuItem.create({
@@ -220,6 +224,8 @@ test('integration: API contract end to end', async (t) => {
 
     const cust = await request(app).get(`/api/public/orders/${orderId}`).query({ sid: sessionIdA }).set('x-table-token', tokenA);
     assert.equal(cust.body.data.status, 'served');
+    const unpaidSales = await request(app).get('/api/reports/sales').set('Cookie', cookies.manager);
+    assert.equal(unpaidSales.body.data.length, 0, 'unpaid orders must not be reported as revenue');
   });
 
   await t.test('waiter records one payment; duplicate payment is rejected', async () => {
@@ -227,6 +233,75 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(res.status, 200);
     const duplicate = await request(app).post(`/api/orders/${orderId}/pay`).set('Cookie', cookies.waiter).send({ method: 'cash' });
     assert.equal(duplicate.status, 409);
+  });
+
+  await t.test('whole-session payment is atomic and stock movements are audited', async () => {
+    const created = await request(app)
+      .post('/api/public/orders')
+      .set('x-table-token', tokenA)
+      .send({ items: [{ menuItemId: String(simpleItem._id), quantity: 1 }], idempotencyKey: `itest-session-pay-${Date.now()}` });
+    assert.equal(created.status, 201);
+    const secondOrderId = created.body.data.order.id;
+    const tableSession = await TableSession.findOne({ sessionId: sessionIdA }).lean();
+    assert.equal(tableSession.paymentStatus, 'partial');
+    assert.equal(tableSession.totalAmount, 12000);
+
+    const patch = (status) => request(app)
+      .patch(`/api/orders/${secondOrderId}/status`)
+      .set('Cookie', cookies.chef)
+      .send({ status });
+    assert.equal((await patch('accepted')).status, 200);
+    assert.equal((await patch('preparing')).status, 200);
+    assert.equal((await patch('ready')).status, 200);
+
+    const paid = await request(app)
+      .post(`/api/sessions/${tableSession._id}/pay`)
+      .set('Cookie', cookies.waiter)
+      .send({ method: 'cash' });
+    assert.equal(paid.status, 200);
+    assert.equal(paid.body.data.paymentStatus, 'paid');
+    assert.equal(paid.body.data.amount, 4000);
+
+    const customerView = await request(app)
+      .get('/api/public/session/orders')
+      .query({ sid: sessionIdA })
+      .set('x-table-token', tokenA);
+    assert.ok(customerView.body.data.orders.every((order) => order.status === 'paid'));
+
+    const movements = await StockMovement.find({ menuItem: simpleItem._id }).lean();
+    assert.equal(movements.length, 2);
+    assert.ok(movements.every((movement) => movement.type === 'order_decrement'));
+
+    const menuItem = await MenuItem.findById(simpleItem._id).lean();
+    const adjusted = await request(app)
+      .patch(`/api/menu/items/${simpleItem._id}`)
+      .set('Cookie', cookies.manager)
+      .send({ stockQty: menuItem.stockQty + 3 });
+    assert.equal(adjusted.status, 200);
+    const history = await request(app)
+      .get('/api/menu/stock-movements')
+      .set('Cookie', cookies.manager);
+    assert.equal(history.status, 200);
+    assert.equal(history.body.data.total, 3);
+    assert.equal(history.body.data.rows[0].type, 'manual_adjustment');
+
+    const cancelOrder = await request(app)
+      .post('/api/public/orders')
+      .set('x-table-token', tokenA)
+      .send({ items: [{ menuItemId: String(simpleItem._id), quantity: 1 }], idempotencyKey: `itest-stock-restore-${Date.now()}` });
+    assert.equal(cancelOrder.status, 201);
+    const cancelId = cancelOrder.body.data.order.id;
+    const accept = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'accepted' });
+    assert.equal(accept.status, 200);
+    const preparing = await request(app).patch(`/api/orders/${cancelId}/status`).set('Cookie', cookies.chef).send({ status: 'preparing' });
+    assert.equal(preparing.status, 200);
+    const cancelled = await request(app).post(`/api/orders/${cancelId}/cancel`).set('Cookie', cookies.manager).send({ reason: 'Customer changed their mind' });
+    assert.equal(cancelled.status, 200);
+    const restored = await MenuItem.findById(simpleItem._id).lean();
+    assert.equal(restored.stockQty, 5);
+    const finalMovements = await StockMovement.find({ menuItem: simpleItem._id }).lean();
+    assert.ok(finalMovements.some((movement) => movement.type === 'order_restore'));
+    assert.equal(finalMovements.length, 5);
   });
 
   await t.test('another table cannot read this order or bill (session isolation)', async () => {

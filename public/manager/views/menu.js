@@ -139,7 +139,7 @@ function drawItems(list) {
     list.append(el('div', { class: 'muted', text: 'No items.' }));
     return;
   }
-  const tbl = el('table', { class: 'data-table' });
+  const tbl = el('table', { class: 'data-table menu-items-table' });
   tbl.append(el('thead', {}, el('tr', {}, ['', 'Name', 'Category', 'Price', 'Station', 'Available', ''].map((h) => el('th', { text: h })))));
   const tb = el('tbody');
     const catName = (id) => {
@@ -151,15 +151,15 @@ function drawItems(list) {
       el(
         'tr',
         {},
-        el('td', {}, (i.image && i.image.thumbUrl) ? el('img', { class: 'thumb', src: assetUrl(i.image.thumbUrl), alt: '' }) : el('div', { class: 'thumb' })),
-        el('td', { text: (i.name && i.name.en) || '' }),
-        el('td', { text: catName(i.category) }),
-        el('td', { text: money(i.price, currency) }),
-        el('td', { text: i.station }),
-        el('td', {}, el('button', { class: `switch ${i.isAvailable ? 'on' : 'off'}`, 'data-avail': String(i._id), text: i.isAvailable ? 'Yes' : 'No' })),
+        el('td', { 'data-label': 'Photo' }, (() => { const photo = el('img', { class: 'thumb menu-admin-thumb', src: assetUrl((i.image && (i.image.thumbUrl || i.image.url)) || ''), alt: (i.name && i.name.en) || 'Menu item', loading: 'lazy', decoding: 'async' }); photo.addEventListener('error', () => { photo.classList.add('thumb-missing'); photo.removeAttribute('src'); }); return photo; })()),
+        el('td', { 'data-label': 'Name', text: (i.name && i.name.en) || '' }),
+        el('td', { 'data-label': 'Category', text: catName(i.category) }),
+        el('td', { 'data-label': 'Price', text: money(i.price, currency) }),
+        el('td', { 'data-label': 'Station', text: i.station }),
+        el('td', { 'data-label': 'Available' }, el('button', { class: `switch ${i.isAvailable ? 'on' : 'off'}`, 'data-avail': String(i._id), text: i.isAvailable ? 'Yes' : 'No' })),
         el(
           'td',
-          { style: 'white-space:nowrap' },
+          { 'data-label': 'Actions', class: 'menu-row-actions', style: 'white-space:nowrap' },
           el('button', { class: 'btn btn-ghost btn-sm', 'data-edit-item': String(i._id), text: 'Edit' }),
           el('button', { class: 'btn btn-ghost btn-sm text-danger', 'data-del-item': String(i._id), text: 'Del' })
         )
@@ -264,12 +264,38 @@ function itemEditor(item) {
     }
   });
 
-  // Import a Pixabay CDN image URL and store a local optimized copy.
-  const remoteImageUrl = el('input', { class: 'input', placeholder: 'Paste a Pixabay image URL…' });
+  // Curated food photographs already present in the connected Cloudinary account.
+  // The manager explicitly assigns a photograph to a dish to avoid incorrect matches.
+  const cloudinaryLibrary = el('select', { class: 'input' },
+    el('option', { value: '', text: 'Choose a Cloudinary food photo…' }),
+    ...[
+      ['breakfast', 'Breakfast plate', 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/breakfast.jpg'],
+      ['fish-vegetables', 'Fish with vegetables', 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/food/fish-vegetables.jpg'],
+      ['pot-mussels', 'Seafood pot', 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/food/pot-mussels.jpg'],
+      ['dessert', 'Dessert plate', 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/food/dessert.jpg']
+    ].map(([value, label]) => el('option', { value, text: label }))
+  );
+  const useCloudinaryImage = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Use selected photo' });
+  useCloudinaryImage.addEventListener('click', () => {
+    const photos = {
+      breakfast: 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/breakfast.jpg',
+      'fish-vegetables': 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/food/fish-vegetables.jpg',
+      'pot-mussels': 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/food/pot-mussels.jpg',
+      dessert: 'https://res.cloudinary.com/dhzb3n6s8/image/upload/samples/food/dessert.jpg'
+    };
+    const photo = photos[cloudinaryLibrary.value];
+    if (!photo) return toast('Choose a photo first');
+    image = { url: photo, thumbUrl: photo, storage: 'cloudinary' };
+    setPreview(photo);
+    toast('Photo selected. Save the menu item to apply it.');
+  });
+
+  // Import an approved Pixabay or Cloudinary image URL and persist an optimized copy.
+  const remoteImageUrl = el('input', { class: 'input', placeholder: 'Paste a Pixabay or Cloudinary image URL…' });
   const importImageBtn = el('button', { class: 'btn btn-ghost btn-sm', text: 'Import image URL' });
   importImageBtn.addEventListener('click', async () => {
     const url = remoteImageUrl.value.trim();
-    if (!url) return toast('Paste a Pixabay image URL first');
+    if (!url) return toast('Paste an image URL first');
     importImageBtn.disabled = true;
     try {
       const data = await api('/api/upload/image/url', { method: 'POST', body: { url } });
@@ -336,7 +362,7 @@ function itemEditor(item) {
     field('Available from', f.from),
     field('Available to', f.to),
     field('Tags (comma sep)', f.tags, { full: true }),
-    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, file, remoteImageUrl, importImageBtn),
+    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, file, cloudinaryLibrary, useCloudinaryImage, remoteImageUrl, importImageBtn),
     el('label', { class: 'form-field' }, el('span', { text: 'Is available' }), f.available),
     el('label', { class: 'form-field' }, el('span', { text: 'Track stock' }), f.trackStock),
     field('Stock qty', f.stockQty),

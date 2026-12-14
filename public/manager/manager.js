@@ -35,15 +35,38 @@ function buildNav() {
   mobile.append(el('button', { type: 'button', id: 'mobile-more', 'aria-label': 'More manager pages' }, el('span', { class: 'ico', text: '•••' }), el('span', { text: 'More' })));
   $('#mobile-more').addEventListener('click', () => { $('#sidebar').classList.add('open'); $('#side-backdrop').classList.add('show'); });
 }
+let navigationVersion = 0;
 async function router() {
+  const version = ++navigationVersion;
   const route = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0];
   const item = NAV.find((n) => n.route === route) || NAV[0];
   $$('#side-nav a, #mobile-nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === item.route));
   $('#page-title').textContent = item.label;
-  $('#sidebar').classList.remove('open'); $('#side-backdrop').classList.remove('show');
-  const root = $('#content'); root.innerHTML = ''; root.append(el('div', { class: 'spinner', role: 'status', 'aria-label': 'Loading page' }));
-  try { const mod = await item.load(); root.innerHTML = ''; await mod.render(root); }
-  catch (err) { root.innerHTML = ''; root.append(el('div', { class: 'panel text-danger', role: 'alert', text: `Could not load ${item.label}: ${err.message}` })); }
+  $('#sidebar').classList.remove('open');
+  $('#side-backdrop').classList.remove('show');
+  const root = $('#content');
+  root.replaceChildren();
+  root.setAttribute('aria-busy', 'true');
+  root.append(el('div', { class: 'page-loading', role: 'status', 'aria-live': 'polite' },
+    el('span', { class: 'spinner', 'aria-hidden': 'true' }),
+    el('span', { text: `Loading ${item.label}…` })
+  ));
+  try {
+    const mod = await item.load();
+    if (version !== navigationVersion) return;
+    const viewRoot = document.createElement('div');
+    await mod.render(viewRoot);
+    if (version !== navigationVersion) return;
+    root.replaceChildren(...viewRoot.childNodes);
+  } catch (err) {
+    if (version !== navigationVersion) return;
+    root.replaceChildren(el('div', { class: 'panel text-danger', role: 'alert' },
+      el('p', { text: `Could not load ${item.label}: ${err.message || 'Unexpected error'}` }),
+      el('button', { class: 'btn btn-primary', type: 'button', text: 'Try again', onclick: () => router() })
+    ));
+  } finally {
+    if (version === navigationVersion) root.setAttribute('aria-busy', 'false');
+  }
 }
 function clock() { $('#clock').textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
 async function boot() {
@@ -64,7 +87,12 @@ async function boot() {
   on('order:new', () => toast('New order received'));
   on('order:updated', (p) => { if (p?.status === 'ready') toast(`Order ${p.no || ''} is ready`); });
   setOnReconnect(() => $('#live-dot').classList.remove('off'));
-  await connectSocket({ mode: 'staff', onReady: () => $('#live-dot').classList.remove('off') });
+  // Realtime is optional: never hold the first manager screen behind it.
   await router();
+  connectSocket({ mode: 'staff', onReady: () => $('#live-dot').classList.remove('off') })
+    .catch(() => {
+      $('#live-dot').classList.add('off');
+      toast('Live updates unavailable. Dashboard remains usable.', 'warning');
+    });
 }
 boot();

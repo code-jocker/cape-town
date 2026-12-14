@@ -7,12 +7,7 @@ export function tableUrl(qrToken) {
   return `${config.frontendUrl}/menu?t=${encodeURIComponent(qrToken)}`;
 }
 
-/** QR code PNG buffer for a table token.
- *  Optimised for accessibility: large quiet zone (margin 4), high error
- *  correction (level H — recovers up to 30% damage), pure black on white
- *  for maximum contrast, and a larger default pixel size so older phone
- *  cameras and users with camera errors can still scan reliably.
- */
+/** High-contrast QR PNG with a generous quiet zone and strong error correction. */
 export async function qrPng(qrToken, size = 1024) {
   return QRCode.toBuffer(tableUrl(qrToken), {
     width: size,
@@ -23,68 +18,91 @@ export async function qrPng(qrToken, size = 1024) {
 }
 
 /**
- * Printable A4 sheet with several table QR codes per page
- * (2 columns x 4 rows). Brown header band per card, "Table X" in large
- * type, "Scan to order" in EN/FR/RW, QR centered.
+ * Premium A4 portrait print layout: six generous table signs per page.
+ * QR codes are generated from each table's current token at print time.
  */
 export async function qrSheetPdf(tables) {
-  const doc = new PDFDocument({ size: 'A4', margin: 36, autoFirstPage: true });
+  const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
+  doc.on('data', (chunk) => chunks.push(chunk));
   const done = new Promise((resolve) => doc.on('end', resolve));
 
-  const colW = (doc.page.width - 72) / 2;
-  const rowH = (doc.page.height - 72) / 4;
+  const pageW = doc.page.width;
+  const pageH = doc.page.height;
+  const marginX = 28;
+  const gapX = 0;
+  const colW = (pageW - marginX * 2 - gapX) / 2;
+  const rowTop = 62;
+  const rowH = 250;
+  const cardH = 240;
   const brown = '#9A5322';
-  const dark = '#7F4318';
+  const brownDark = '#713D1B';
+  const ink = '#211A16';
+  const muted = '#74675E';
+  const border = '#E8D9CE';
+  const pale = '#FBF6F1';
 
-  for (let i = 0; i < tables.length; i++) {
-    const t = tables[i];
-    const col = i % 2;
-    if (i > 0 && i % 8 === 0) doc.addPage();
+  const pages = Math.ceil(tables.length / 6);
+  for (let page = 0; page < pages; page++) {
+    if (page > 0) doc.addPage();
+    doc.rect(0, 0, pageW, pageH).fill('#FFFFFF');
 
-    const x = 36 + col * colW;
-    const y = 36 + ((Math.floor(i / 2) % 4) * rowH);
+    // Page masthead
+    doc.fillColor(brown).font('Helvetica-Bold').fontSize(17)
+      .text('CAPE TOWN K HOTEL', marginX, 22, { characterSpacing: 1.1 });
+    doc.fillColor(muted).font('Helvetica').fontSize(8)
+      .text('TABLE QR SIGNS  •  SCAN TO VIEW MENU & ORDER', marginX, 43);
+    doc.moveTo(marginX, 55).lineTo(pageW - marginX, 55).lineWidth(1).strokeColor(border).stroke();
 
-    // card border
-    doc.roundedRect(x + 8, y + 8, colW - 16, rowH - 16, 12).lineWidth(1).strokeColor('#E6D5C7').stroke();
+    for (let slot = 0; slot < 6; slot++) {
+      const index = page * 6 + slot;
+      if (index >= tables.length) break;
+      const table = tables[index];
+      const col = slot % 2;
+      const row = Math.floor(slot / 2);
+      const x = marginX + col * colW;
+      const y = rowTop + row * rowH;
+      const cardX = x + 7;
+      const cardY = y + 3;
+      const cardW = colW - 14;
 
-    // header band
-    doc.roundedRect(x + 8, y + 8, colW - 16, 34, 12).fill(brown);
-    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(13).text('CAPE TOWN K HOTEL', x + 8, y + 15, {
-      width: colW - 16,
-      align: 'center'
-    });
-    doc.font('Helvetica').fontSize(7).fill('#F0D9C6').text('RESTAURANT', x + 8, y + 31, {
-      width: colW - 16,
-      align: 'center',
-      lineBreak: false
-    });
+      // Card and accent bar
+      doc.roundedRect(cardX, cardY, cardW, cardH, 13)
+        .lineWidth(1).fillAndStroke('#FFFFFF', border);
+      doc.roundedRect(cardX, cardY, cardW, 31, 13).fill(brown);
+      doc.rect(cardX, cardY + 18, cardW, 13).fill(brown);
+      doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(10)
+        .text('CAPE TOWN K HOTEL', cardX + 8, cardY + 10, { width: cardW - 16, align: 'center' });
 
-    // table label
-    doc.fill('#111111').font('Helvetica-Bold').fontSize(26).text(`Table ${t.number}`, x + 8, y + 50, {
-      width: colW - 16,
-      align: 'center'
-    });
-    if (t.label) {
-      doc.font('Helvetica').fontSize(9).fill('#6B6B6B').text(t.label, x + 8, y + 82, {
-        width: colW - 16,
-        align: 'center'
-      });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(22)
+        .text(`TABLE ${table.number}`, cardX + 10, cardY + 43, { width: cardW - 20, align: 'center' });
+      if (table.label) {
+        doc.fillColor(muted).font('Helvetica').fontSize(8)
+          .text(String(table.label).slice(0, 42), cardX + 12, cardY + 69, { width: cardW - 24, align: 'center', lineBreak: false });
+      }
+
+      const qrSize = 126;
+      const qrBuffer = await qrPng(table.qrToken, 900);
+      const qrX = cardX + (cardW - qrSize) / 2;
+      const qrY = cardY + 78;
+      // White quiet-zone panel around every QR improves scan reliability.
+      doc.roundedRect(qrX - 7, qrY - 7, qrSize + 14, qrSize + 14, 8)
+        .fillAndStroke('#FFFFFF', '#F0E8E2');
+      doc.image(qrBuffer, qrX, qrY, { width: qrSize, height: qrSize });
+
+      const captionY = cardY + 218;
+      doc.fillColor(brownDark).font('Helvetica-Bold').fontSize(8.5)
+        .text('SCAN TO ORDER', cardX + 8, captionY, { width: cardW - 16, align: 'center', lineBreak: false });
+      doc.fillColor(muted).font('Helvetica').fontSize(7)
+        .text('Scannez pour commander  •  Kanda ugorebe urutonde', cardX + 8, captionY + 12, {
+          width: cardW - 16, align: 'center', lineBreak: false, ellipsis: true
+        });
     }
 
-    // QR code — large and high-contrast for reliable scanning
-    const qrSize = Math.min(rowH - 120, colW - 40);
-    const qrBuf = await qrPng(t.qrToken, 720);
-    const qx = x + (colW - qrSize) / 2;
-    doc.image(qrBuf, qx, y + 80, { width: qrSize, height: qrSize });
-
-    // multilingual caption
-    const cy = y + 96 + qrSize + 8;
-    doc.font('Helvetica-Bold').fontSize(9).fill(dark)
-      .text('Scan to order', x + 8, cy, { width: colW - 16, align: 'center', lineBreak: false })
-      .text('Scannez pour commander', x + 8, cy + 12, { width: colW - 16, align: 'center', lineBreak: false })
-      .text('Kanda ugorebe urutonde', x + 8, cy + 24, { width: colW - 16, align: 'center' });
+    doc.fillColor(muted).font('Helvetica').fontSize(7)
+      .text('Place this sign on the table where guests can scan it easily.', marginX, pageH - 23, {
+        width: pageW - marginX * 2, align: 'center'
+      });
   }
 
   doc.end();

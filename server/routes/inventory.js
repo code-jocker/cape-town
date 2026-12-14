@@ -8,7 +8,7 @@ router.use(requireAuth, requireRole('manager'));
 const ingredient = z.object({ name:z.string().min(1).max(120), sku:z.string().max(40).optional(), unit:z.enum(['g','kg','ml','l','each','portion']), currentStock:z.number().min(0).max(1e9).optional(), reorderLevel:z.number().min(0).max(1e9).optional(), averageUnitCost:z.number().min(0).max(1e9).optional(), notes:z.string().max(300).optional() });
 const supplier = z.object({ name:z.string().min(1).max(120), contactName:z.string().max(120).optional(), email:z.string().email().max(160).or(z.literal('')).optional(), phone:z.string().max(40).optional(), address:z.string().max(300).optional(), notes:z.string().max(500).optional(), isActive:z.boolean().optional() });
 const purchase = z.object({ supplier:z.string().min(1), lines:z.array(z.object({ingredient:z.string().min(1),quantity:z.number().positive().max(1e9),unitCost:z.number().min(0).max(1e9)})).min(1).max(100),notes:z.string().max(500).optional() });
-const receive = z.object({ lines:z.array(z.object({ingredient:z.string().min(1),quantity:z.number().positive().max(1e9)})).min(1).max(100) });
+const receive = z.object({ idempotencyKey:z.string().min(12).max(100), lines:z.array(z.object({ingredient:z.string().min(1),quantity:z.number().positive().max(1e9)})).min(1).max(100) });
 router.get('/ingredients',inventory.listIngredients);
 router.post('/ingredients',validate(ingredient),inventory.createIngredient);
 router.patch('/ingredients/:id',validate(ingredient.partial()),inventory.updateIngredient);

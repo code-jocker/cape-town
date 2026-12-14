@@ -49,7 +49,7 @@ const itemSchema = z.object({
   image: z.object({
     url: z.string().max(1000).default(''), thumbUrl: z.string().max(1000).default(''),
     source: z.enum(['wikimedia_commons', 'cloudinary', 'upload', 'pixabay']).optional(),
-    sourcePageUrl: z.string().max(1000).optional(), author: z.string().max(500).optional(),
+    sourcePageUrl: z.string().max(1000).optional(), title: z.string().max(500).optional(), author: z.string().max(500).optional(),
     license: z.string().max(120).optional(), licenseUrl: z.string().max(1000).optional(),
     attribution: z.string().max(1000).optional(), attributionRequired: z.boolean().optional()
   }).optional(),

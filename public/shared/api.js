@@ -22,12 +22,14 @@ export function apiUrl(path) {
 export function assetUrl(path) {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
-  // Normalize stored upload paths from both legacy and current records.
-  const normalized = String(path).replace(/^\.\//, '');
+  // Support historical DB values: uploads/x, /uploads/x, public/uploads/x.
+  let normalized = String(path).trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  normalized = normalized.replace(/^public\/uploads\//, 'uploads/');
+  normalized = normalized.replace(/^\/+public\/uploads\//, 'uploads/');
   if (normalized.startsWith('uploads/')) return apiUrl('/' + normalized);
-  // Uploaded images live on the API host; app-shell assets remain on Firebase.
   if (normalized.startsWith('/uploads/')) return apiUrl(normalized);
-  return normalized;
+  // Preserve app-shell assets on Firebase and normalize other root-relative paths.
+  return normalized.startsWith('/') ? normalized : '/' + normalized;
 }
 export const imgUrl = assetUrl;
 
@@ -46,8 +48,7 @@ async function rawRequest(path, { method = 'GET', body, headers = {}, timeout = 
   const timer = controller ? setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout) : setTimeout(() => {}, 0);
   if (signal && controller) signal.addEventListener('abort', () => controller.abort(), { once: true });
   try {
-    const url = apiUrl(path);
-    const res = await fetch(url, {
+    const res = await fetch(apiUrl(path), {
       method,
       headers: { ...defaultHeaders, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined,

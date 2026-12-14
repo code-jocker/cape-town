@@ -48,7 +48,12 @@ const itemSnapshotSchema = new Schema(
     ],
     note: { type: String, maxlength: 200, default: '' },
     station: { type: String, enum: ['kitchen', 'bar', 'dessert'], default: 'kitchen' },
-    trackStock: { type: Boolean, default: false }
+    trackStock: { type: Boolean, default: false },
+    prepStatus: { type: String, enum: ['queued', 'preparing', 'paused', 'ready'], default: 'queued' },
+    assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    startedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+    prepHistory: [{ status: String, at: { type: Date, default: Date.now }, by: String, byRole: String }]
   },
   { _id: false }
 );

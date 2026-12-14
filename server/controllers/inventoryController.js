@@ -76,6 +76,7 @@ export const receivePurchase = asyncWrap(async (req,res) => {
  try { await tx.withTransaction(async()=>{
    const po=await PurchaseOrder.findOne({_id:req.params.id,status:{$in:['ordered','part_received']}}).session(tx);
    if(!po) throw new AppError('PURCHASE_NOT_RECEIVABLE','Purchase order not found or already closed',409);
+   if(po.receiptKeys.includes(req.body.idempotencyKey)) throw new AppError('DUPLICATE_RECEIPT','This receipt was already processed',409);
    for(const received of req.body.lines){
      const line=po.lines.find(x=>String(x.ingredient)===received.ingredient);
      if(!line) throw new AppError('PURCHASE_LINE_NOT_FOUND','Ingredient is not on this purchase order',400);
@@ -91,6 +92,7 @@ export const receivePurchase = asyncWrap(async (req,res) => {
      await IngredientMovement.create([{ingredient:ingredient._id,type:'purchase',quantity:received.quantity,beforeQuantity:before,afterQuantity:after,unitCost:line.unitCost,reference:po.purchaseNumber,reason:'Goods received',performedBy:req.staff.id}],{session:tx});
      line.receivedQuantity+=received.quantity;
    }
+   po.receiptKeys.push(req.body.idempotencyKey);
    const all=po.lines.every(x=>x.receivedQuantity>=x.quantity);
    po.status=all?'received':'part_received'; if(all)po.receivedAt=new Date(); await po.save({session:tx}); result=po;
  }); } finally { await tx.endSession(); }

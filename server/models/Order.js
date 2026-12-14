@@ -47,6 +47,7 @@ const itemSnapshotSchema = new Schema(
       }
     ],
     note: { type: String, maxlength: 200, default: '' },
+    allergens: { type: [String], default: [] },
     station: { type: String, enum: ['kitchen', 'bar', 'dessert'], default: 'kitchen' },
     trackStock: { type: Boolean, default: false },
     prepStatus: { type: String, enum: ['queued', 'preparing', 'paused', 'ready'], default: 'queued' },

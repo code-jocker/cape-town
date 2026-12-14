@@ -57,7 +57,7 @@ export const getSession = asyncWrap(async (req, res) => {
 
 /** POST /api/sessions/:id/close — waiter, manager. */
 export const close = asyncWrap(async (req, res) => {
-  const session = await closeSession(req.params.id, req.staff, { force: req.body.force === true });
+  const session = await closeSession(req.params.id, req.staff);
   res.json({ ok: true, data: session });
 });
 

@@ -37,7 +37,7 @@ export function createApp() {
       crossOriginResourcePolicy: { policy: 'same-origin' }
     })
   );
-  app.use(cors({ origin: config.corsOrigin.includes('*') ? true : config.corsOrigin, credentials: true }));
+  app.use(cors({ origin: config.isProd ? config.corsOrigin : (config.corsOrigin.includes('*') ? true : config.corsOrigin), credentials: true }));
   app.use(compression());
   app.use(express.json({ limit: '256kb' }));
   app.use(mongoSanitize());

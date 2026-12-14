@@ -20,6 +20,7 @@ const NAV = [
 ];
 
 const liveListeners = new Set();
+let current = null;
 
 /** Views can subscribe to live stats pushes. Returns an unsubscribe fn. */
 export function onLiveStats(fn) {

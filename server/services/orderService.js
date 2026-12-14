@@ -4,7 +4,6 @@ import { Promo } from '../models/Promo.js';
 import { Payment } from '../models/Payment.js';
 import { audit } from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
-import { asyncWrap } from '../utils/asyncWrap.js';
 import { nextOrderNumber } from '../utils/orderNumber.js';
 import { computeTotals } from './pricingService.js';
 import { getOrCreateOpenSession, touchSession, refreshSessionTotals, closeSession } from './sessionService.js';
@@ -21,7 +20,6 @@ const TRANSITION_ROLES = {
   preparing: ['chef', 'manager'],
   ready: ['chef', 'manager'],
   served: ['waiter', 'chef', 'manager'],
-  paid: ['waiter', 'chef', 'manager'],
   cancelled: ['chef', 'waiter', 'manager']
 };
 
@@ -73,7 +71,8 @@ async function buildItemSnapshots(rawItems) {
       quantity: raw.quantity,
       selectedOptions,
       note: (raw.note || '').slice(0, 200),
-      station: item.station
+      station: item.station,
+      trackStock: item.trackStock === true
     });
   }
   return snapshots;
@@ -97,6 +96,20 @@ async function resolvePromo(code) {
  * original order with duplicate: true).
  */
 export async function createOrder({ table, payload }) {
+  // Resolve retries before opening a new table session. A replayed request
+  // must return the original order's session, not a newly opened session.
+  if (payload.idempotencyKey) {
+    const existing = await Order.findOne({ idempotencyKey: payload.idempotencyKey }).lean();
+    if (existing) {
+      if (String(existing.table) !== String(table._id)) {
+        throw new AppError('IDEMPOTENCY_KEY_CONFLICT', 'This request key has already been used by another table', 409);
+      }
+      const { TableSession } = await import('../models/TableSession.js');
+      const existingSession = await TableSession.findById(existing.session).select('sessionId').lean();
+      return { order: existing, duplicate: true, sessionId: existingSession?.sessionId || null };
+    }
+  }
+
   const settings = await getSettings();
   const session = await getOrCreateOpenSession(table._id);
 
@@ -128,7 +141,10 @@ export async function createOrder({ table, payload }) {
   } catch (err) {
     if (err.code === 11000 && err.keyPattern?.idempotencyKey) {
       const existing = await Order.findOne({ idempotencyKey: doc.idempotencyKey }).lean();
-      if (existing) return { order: existing, duplicate: true, sessionId: session.sessionId };
+      if (existing && String(existing.table) === String(table._id)) {
+        return { order: existing, duplicate: true, sessionId: session.sessionId };
+      }
+      if (existing) throw new AppError('IDEMPOTENCY_KEY_CONFLICT', 'This request key has already been used by another table', 409);
     }
     throw err;
   }
@@ -171,6 +187,9 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
 
   const current = order.status;
+  if (nextStatus === 'paid') {
+    throw new AppError('PAYMENT_REQUIRED', 'Orders can only be marked paid through the payment service', 409);
+  }
   if (current === nextStatus) return order; // idempotent repeat
 
   if (!TRANSITIONS[current]?.includes(nextStatus)) {
@@ -190,7 +209,6 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
       $set: {
         status: nextStatus,
         ...(nextStatus === 'cancelled' ? { cancelReason: cancelReason.trim() } : {}),
-        ...(nextStatus === 'paid' ? { paymentStatus: 'paid' } : {})
       },
       $push: {
         statusHistory: {
@@ -242,7 +260,7 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   return updated;
 }
 
-/** Record a payment for a served (or ready) order. */
+/** Record one full payment for a served order. Duplicate concurrent payments are blocked by the unique payment-order index. */
 export async function payOrder(orderId, method, staff) {
   let order = await Order.findById(orderId).lean();
   if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
@@ -257,61 +275,56 @@ export async function payOrder(orderId, method, staff) {
     throw new AppError('NOT_SERVED', 'Order must be served before payment', 409);
   }
 
-  await Payment.create({
-    session: order.session,
-    orders: [order._id],
-    amount: order.total,
-    method,
-    receivedBy: staff.id
-  });
-
-  const updated = await transitionOrder(orderId, 'paid', staff);
-  await refreshSessionTotals(order.session);
-  await audit(staff, 'order.paid', 'Order', orderId, null, { method, amount: order.total });
-  return updated;
-}
-
-/** Pay every unpaid order in a session in one go (whole-bill payment). */
-export async function paySession(sessionId, method, staff) {
-  const orders = await Order.find({
-    session: sessionId,
-    status: { $nin: ['paid', 'cancelled'] }
-  })
-    .select('_id status')
-    .lean();
-  if (!orders.length) throw new AppError('NOTHING_TO_PAY', 'No unpaid orders in this session', 409);
-
-  for (const o of orders) {
-    if (o.status === 'ready') await transitionOrder(o._id, 'served', staff);
-  }
-  let amount = 0;
-  for (const o of orders) {
-    const fresh = await Order.findById(o._id).select('total paymentStatus status').lean();
-    if (fresh.paymentStatus === 'paid') continue;
-    if (fresh.status !== 'served') {
-      // still preparing/pending: payment is recorded but status stays until served
-      await Payment.create({
-        session: sessionId,
-        orders: [o._id],
-        amount: fresh.total,
-        method,
-        receivedBy: staff.id
-      });
-      await Order.updateOne({ _id: o._id }, { $set: { paymentStatus: 'paid', paymentMethod: method } });
-      amount += fresh.total;
-      continue;
-    }
-    await Payment.create({
-      session: sessionId,
-      orders: [o._id],
-      amount: fresh.total,
+  let payment;
+  try {
+    payment = await Payment.create({
+      session: order.session,
+      orders: [order._id],
+      amount: order.total,
       method,
       receivedBy: staff.id
     });
-    amount += fresh.total;
-    await Order.updateOne({ _id: o._id }, { $set: { paymentStatus: 'paid', paymentMethod: method } });
-    await transitionOrder(o._id, 'paid', staff);
+  } catch (err) {
+    if (err.code === 11000) throw new AppError('ALREADY_PAID', 'A payment has already been recorded for this order', 409);
+    throw err;
   }
+
+  const updated = await Order.findOneAndUpdate(
+    { _id: orderId, status: 'served', paymentStatus: { $ne: 'paid' } },
+    {
+      $set: { status: 'paid', paymentStatus: 'paid', paymentMethod: method },
+      $push: { statusHistory: { status: 'paid', at: new Date(), by: staff.name, byRole: staff.role } }
+    },
+    { new: true }
+  ).lean();
+
+  if (!updated) {
+    await Payment.deleteOne({ _id: payment._id });
+    throw new AppError('ORDER_ALREADY_UPDATED', 'The order changed while payment was being recorded; refresh and try again', 409);
+  }
+
+  await refreshSessionTotals(order.session);
+  await audit(staff, 'order.paid', 'Order', orderId, { status: 'served', paymentStatus: 'unpaid' }, { status: 'paid', paymentStatus: 'paid', method, amount: order.total });
+  emitOrderUpdated({ id: String(updated._id), orderId: String(updated._id), no: updated.orderNumber, status: 'paid', table: updated.table, by: staff.name });
+  emitStats(await getStats());
+  return updated;
+}
+
+/** Pay all orders in a session. Every order must be ready or served before any payment is accepted. */
+export async function paySession(sessionId, method, staff) {
+  const orders = await Order.find({ session: sessionId, paymentStatus: { $ne: 'paid' }, status: { $ne: 'cancelled' } })
+    .select('_id status total')
+    .lean();
+  if (!orders.length) throw new AppError('NOTHING_TO_PAY', 'No unpaid orders in this session', 409);
+  const blocked = orders.filter((o) => !['ready', 'served'].includes(o.status));
+  if (blocked.length) {
+    throw new AppError('ORDERS_NOT_READY', 'All orders must be ready or served before the bill can be settled', 409);
+  }
+
+  for (const order of orders) {
+    await payOrder(order._id, method, staff);
+  }
+  const amount = orders.reduce((sum, order) => sum + order.total, 0);
   const totals = await refreshSessionTotals(sessionId);
   await audit(staff, 'session.paid', 'TableSession', sessionId, null, { method, amount });
   return { amount, ...totals };
@@ -379,7 +392,6 @@ export async function getStats() {
 
 /** Rough customer-facing ETA from kitchen load + item prep times. */
 export async function estimateWaitMinutes() {
-  const settings = await getSettings();
   const active = await Order.countDocuments({ status: { $in: ['pending', 'accepted', 'preparing'] } });
   const agg = await MenuItem.aggregate([
     { $match: { isAvailable: true } },

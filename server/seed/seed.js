@@ -186,6 +186,9 @@ async function seedHistory(ordersRnd, tables, items, managerId, waiterId, settin
 }
 
 async function main() {
+  if (config.isProd) {
+    throw new Error('Refusing to run destructive seed against production. Use a dedicated staging database.');
+  }
   console.log('Seeding Cape Town K Hotel…');
   await connectDB();
   await ensureDirs();

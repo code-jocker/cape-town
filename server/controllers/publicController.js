@@ -133,7 +133,7 @@ function publicOrderView(order, lang = 'en') {
 export const getOrderStatus = asyncWrap(async (req, res) => {
   const order = await Order.findById(req.params.id).lean();
   if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
-  await assertSessionAccess(order, req.query.sid);
+  await assertSessionAccess(order, req.query.sid, req.table._id);
   res.json({ ok: true, data: publicOrderView(order, req.query.lang) });
 });
 
@@ -157,10 +157,10 @@ export const getSessionOrders = asyncWrap(async (req, res) => {
   });
 });
 
-async function assertSessionAccess(order, sid) {
+async function assertSessionAccess(order, sid, tableId) {
   const { TableSession } = await import('../models/TableSession.js');
   const session = await TableSession.findById(order.session).lean();
-  if (!session || session.sessionId !== String(sid || '')) {
+  if (!session || session.sessionId !== String(sid || '') || String(session.table) !== String(tableId)) {
     throw new AppError('SESSION_MISMATCH', 'This order belongs to another session', 403);
   }
   return session;
@@ -190,7 +190,7 @@ export const postRequest = [
 export const postFeedback = asyncWrap(async (req, res) => {
   const order = await Order.findById(req.params.id).select('session').lean();
   if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
-  await assertSessionAccess(order, req.body.sid);
+  await assertSessionAccess(order, req.body.sid, req.table._id);
   await addFeedback(req.params.id, req.body.rating, req.body.comment);
   res.json({ ok: true, data: null });
 });
@@ -198,7 +198,9 @@ export const postFeedback = asyncWrap(async (req, res) => {
 /** GET /api/public/bill/:sessionId — itemized session bill (customer or print). */
 export const getBill = asyncWrap(async (req, res) => {
   const session = await findSessionByPublicId(req.params.sessionId);
-  if (!session) throw new AppError('SESSION_NOT_FOUND', 'Session not found', 404);
+  if (!session || String(session.table) !== String(req.table._id)) {
+    throw new AppError('SESSION_NOT_FOUND', 'Session not found for this table', 404);
+  }
   const [table, orders, settings] = await Promise.all([
     Table.findById(session.table).select('number label').lean(),
     Order.find({ session: session._id, status: { $ne: 'cancelled' } }).sort({ createdAt: 1 }).lean(),

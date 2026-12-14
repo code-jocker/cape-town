@@ -43,7 +43,7 @@ export async function decrementStockForItems(items) {
 /** Restore stock after a cancellation (items that were decremented). */
 export async function restoreStockForItems(items) {
   for (const it of items) {
-    if (!it.menuItem) continue;
+    if (!it.menuItem || !it.trackStock) continue;
     const doc = await MenuItem.findOneAndUpdate(
       { _id: it.menuItem },
       { $inc: { stockQty: it.quantity } },

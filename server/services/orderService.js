@@ -271,7 +271,6 @@ export async function payOrder(orderId, method, staff) {
   const tx = await mongoose.startSession();
   let updated;
   let paymentAmount = 0;
-  let sessionId = null;
   try {
     await tx.withTransaction(async () => {
       const order = await Order.findById(orderId).session(tx).lean();
@@ -311,7 +310,6 @@ export async function payOrder(orderId, method, staff) {
 
       await refreshSessionTotals(order.session, tx);
       paymentAmount = order.total;
-      sessionId = order.session;
     });
   } catch (err) {
     if (err?.code === 11000) {

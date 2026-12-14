@@ -12,7 +12,8 @@ export const config = {
   isProd: env === 'production',
   port: int(process.env.PORT, 3000),
   baseUrl: process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`,
-  frontendUrl: (process.env.FRONTEND_URL || process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, ''),
+  // Customer-facing QR links must use the Firebase frontend in production, not the Render API host.
+  frontendUrl: (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || ('http://localhost:' + (process.env.PORT || 3000))))).replace(/\/+$/, ''),
   mongoUri: process.env.MONGODB_URI || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret',
   jwtExpires: process.env.JWT_EXPIRES || '7d',

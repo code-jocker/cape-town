@@ -802,3 +802,16 @@
 @media print {
   .sidebar, .topbar, .qr-page-intro, .qr-card-actions, .qr-card-open { display: none !important; }
 }
+
+/* Accessible route loading state; real-time connectivity is independent. */
+.page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 180px;
+  padding: 28px;
+  color: var(--color-text-muted);
+  font-size: .92rem;
+}
+#content[aria-busy="true"] { cursor: progress; }

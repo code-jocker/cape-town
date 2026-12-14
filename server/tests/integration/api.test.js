@@ -215,16 +215,23 @@ test('integration: API contract end to end', async (t) => {
 
     assert.equal((await patch('served', cookies.waiter)).status, 200);
 
+    // A generic status update must never bypass the payment ledger.
+    assert.equal((await patch('paid', cookies.waiter)).status, 409);
+
     const cust = await request(app).get(`/api/public/orders/${orderId}`).query({ sid: sessionIdA }).set('x-table-token', tokenA);
     assert.equal(cust.body.data.status, 'served');
   });
 
-  await t.test('waiter marks the order paid', async () => {
+  await t.test('waiter records one payment; duplicate payment is rejected', async () => {
     const res = await request(app).post(`/api/orders/${orderId}/pay`).set('Cookie', cookies.waiter).send({ method: 'cash' });
     assert.equal(res.status, 200);
+    const duplicate = await request(app).post(`/api/orders/${orderId}/pay`).set('Cookie', cookies.waiter).send({ method: 'cash' });
+    assert.equal(duplicate.status, 409);
   });
 
-  await t.test('another table cannot read this order (session isolation)', async () => {
+  await t.test('another table cannot read this order or bill (session isolation)', async () => {
+    const bill = await request(app).get(`/api/public/bill/${sessionIdA}`).set('x-table-token', tokenB);
+    assert.equal(bill.status, 404);
     const sidB = (await request(app).get(`/api/public/table/${tokenB}`)).body.data.sessionId;
     const res = await request(app).get(`/api/public/orders/${orderId}`).query({ sid: sidB }).set('x-table-token', tokenB);
     assert.equal(res.status, 403);

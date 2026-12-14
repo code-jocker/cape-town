@@ -300,7 +300,7 @@ function itemEditor(item) {
           try {
             const stored = await api('/api/upload/image/url', { method: 'POST', body: { url: result.thumbUrl } });
             image = {
-              ...stored, source: 'wikimedia_commons', sourcePageUrl: result.sourcePageUrl,
+              ...stored, source: 'wikimedia_commons', sourcePageUrl: result.sourcePageUrl, title: result.title,
               author: result.author, license: result.license, licenseUrl: result.licenseUrl,
               attribution: result.attribution, attributionRequired: result.attributionRequired
             };

@@ -9,7 +9,7 @@ import { AppError } from './AppError.js';
  */
 export function signTableToken(tableId, tokenVersion) {
   return jwt.sign({ table: String(tableId), v: tokenVersion }, config.tableTokenSecret, {
-    expiresIn: '1y'
+    expiresIn: config.tableTokenTtl
   });
 }
 

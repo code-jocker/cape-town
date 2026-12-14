@@ -95,6 +95,17 @@ Required on Render:
 
 Never commit production secrets or paste them into issue reports or chat.
 
+## Post-deploy smoke test
+
+Run the read-only production checks from a trusted shell after each release:
+
+\`\`\`bash
+npm ci
+npm run smoke:production
+\`\`\`
+
+The smoke test verifies API liveness/readiness, the public menu API, Firebase login/manager/customer pages, and the QR PDF redirect. The QR PDF check expects either a protected 401 response from Render or a successful PDF response; it does not create orders or payments.
+
 ## Health endpoints
 
 - `GET /health`: process liveness. It remains lightweight for Render's process health check.

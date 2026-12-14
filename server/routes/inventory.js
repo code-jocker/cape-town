@@ -24,5 +24,5 @@ router.post('/purchases',validate(purchase),inventory.createPurchase);
 router.post('/purchases/:id/receive',validate(receive),inventory.receivePurchase);
 router.get('/recipes',inventory.recipeList);
 router.put('/recipes/:menuItemId',validate(z.object({ingredients:z.array(z.object({ingredient:z.string().min(1),quantity:z.number().positive().max(1e9)})).max(100).refine(a=>new Set(a.map(x=>x.ingredient)).size===a.length,'Ingredients must be unique')})),inventory.saveRecipe);
-router.post('/stocktake',validate(z.object({reason:z.string().min(3).max(300),entries:z.array(z.object({ingredient:z.string().min(1),counted:z.number().min(0).max(1e9)})).min(1).max(500)})),inventory.stocktake);
+router.post('/stocktake',validate(z.object({reason:z.string().min(3).max(300),entries:z.array(z.object({ingredient:z.string().min(1),counted:z.number().min(0).max(1e9)})).min(1).max(500).refine(a=>new Set(a.map(x=>x.ingredient)).size===a.length,'Each ingredient may appear only once')})),inventory.stocktake);
 export default router;

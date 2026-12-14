@@ -96,6 +96,20 @@ async function resolvePromo(code) {
  * original order with duplicate: true).
  */
 export async function createOrder({ table, payload }) {
+  // Resolve retries before opening a new table session. A replayed request
+  // must return the original order's session, not a newly opened session.
+  if (payload.idempotencyKey) {
+    const existing = await Order.findOne({ idempotencyKey: payload.idempotencyKey }).lean();
+    if (existing) {
+      if (String(existing.table) !== String(table._id)) {
+        throw new AppError('IDEMPOTENCY_KEY_CONFLICT', 'This request key has already been used by another table', 409);
+      }
+      const { TableSession } = await import('../models/TableSession.js');
+      const existingSession = await TableSession.findById(existing.session).select('sessionId').lean();
+      return { order: existing, duplicate: true, sessionId: existingSession?.sessionId || null };
+    }
+  }
+
   const settings = await getSettings();
   const session = await getOrCreateOpenSession(table._id);
 

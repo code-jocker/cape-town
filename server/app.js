@@ -12,6 +12,7 @@ import { requestId } from './middleware/requestId.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { logger } from './utils/logger.js';
+import { enforceTrustedOrigin } from './middleware/trustedOrigin.js';
 
 export function createApp() {
   const app = express();
@@ -33,6 +34,7 @@ export function createApp() {
     crossOriginResourcePolicy: { policy: 'cross-origin' }
   }));
   app.use(cors({ origin: config.isProd ? config.corsOrigin : (config.corsOrigin.includes('*') ? true : config.corsOrigin), credentials: true }));
+  app.use('/api', enforceTrustedOrigin);
   app.use(compression());
   app.use(express.json({ limit: '256kb' }));
   app.use(mongoSanitize());

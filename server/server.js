@@ -16,7 +16,7 @@ async function main() {
 
   server.listen(config.port, () => {
     logger.info(`Cape Town K Hotel running → ${config.baseUrl} (${config.env})`);
-    logger.info(`Customer menu: ${config.baseUrl}/menu?t=<table-token>`);
+    logger.info(`Customer menu: ${config.frontendUrl}/menu?t=<table-token>`);
   });
 
   async function shutdown(signal) {

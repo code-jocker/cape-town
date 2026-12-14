@@ -159,6 +159,7 @@ export async function createOrder({ table, payload }) {
     { _id: session._id },
     { $push: { orders: order._id }, $set: { lastActivityAt: new Date() } }
   );
+  await refreshSessionTotals(session._id);
 
   const compactItems = order.items.map((i) => ({
     n: i.nameSnapshot.en,
@@ -241,6 +242,10 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
       { $set: { status: current }, $pull: { statusHistory: { status: nextStatus } } }
     );
     throw err;
+  }
+
+  if (nextStatus === 'cancelled') {
+    await refreshSessionTotals(updated.session);
   }
 
   const compact = {

@@ -831,3 +831,5 @@
  .menu-items-table td:nth-child(6) { grid-column:3;grid-row:3;justify-self:end; }.menu-items-table td:nth-child(6)::before { content:'Available ';font-size:.7rem;color:var(--color-text-muted); }
  .menu-items-table td:nth-child(7) { grid-column:2 / 4;display:flex;justify-content:flex-end;gap:8px; }.menu-items-table .menu-admin-thumb { width:60px;height:60px;border-radius:12px; }
 }
+
+.inv-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0;padding:14px}.inv-row>div{min-width:150px;flex:1}@media(max-width:640px){.inv-row{align-items:flex-start}.inv-row button{min-height:40px}}

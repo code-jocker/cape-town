@@ -229,10 +229,10 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
 
   try {
     if (nextStatus === 'accepted') {
-      await decrementStockForItems(updated.items);
+      await decrementStockForItems(updated.items, { orderId: updated._id, staffId: staff.id });
     }
     if (nextStatus === 'cancelled' && ['accepted', 'preparing'].includes(current)) {
-      await restoreStockForItems(updated.items);
+      await restoreStockForItems(updated.items, { orderId: updated._id, staffId: staff.id, reason: cancelReason.trim() });
     }
   } catch (err) {
     // Stock failure on accept: revert the CAS so the order stays actionable.

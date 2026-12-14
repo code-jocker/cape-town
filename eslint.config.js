@@ -61,6 +61,15 @@ export default [
     ignores: ['node_modules/**', 'public/uploads/**', 'coverage/**']
   },
   {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        AbortSignal: 'readonly'
+      }
+    }
+  },
+  {
     files: ['server/**/*.js', '*.cjs'],
     languageOptions: {
       globals: {

@@ -14,7 +14,8 @@
     "demo": "node server/seed/demo.js",
     "test": "node --test",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "smoke:production": "node scripts/production-smoke.mjs"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

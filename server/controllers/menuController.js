@@ -1,5 +1,6 @@
 import { Category } from '../models/Category.js';
 import { MenuItem } from '../models/MenuItem.js';
+import { StockMovement } from '../models/StockMovement.js';
 import { audit } from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
@@ -59,6 +60,22 @@ export const deleteCategory = asyncWrap(async (req, res) => {
 /** POST /api/menu/items (manager) */
 export const createItem = asyncWrap(async (req, res) => {
   const item = await MenuItem.create(req.body);
+  if (item.trackStock && item.stockQty > 0) {
+    try {
+      await StockMovement.create({
+        menuItem: item._id,
+        type: 'opening_balance',
+        quantity: item.stockQty,
+        beforeQuantity: 0,
+        afterQuantity: item.stockQty,
+        reason: 'Opening stock when menu item was created',
+        performedBy: req.staff.id
+      });
+    } catch (err) {
+      await MenuItem.deleteOne({ _id: item._id });
+      throw err;
+    }
+  }
   touchMenu();
   await audit(req.staff, 'item.create', 'MenuItem', item._id, null, req.body);
   res.status(201).json({ ok: true, data: item });
@@ -69,6 +86,22 @@ export const updateItem = asyncWrap(async (req, res) => {
   const before = await MenuItem.findById(req.params.id).lean();
   const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   if (!item) throw new AppError('ITEM_NOT_FOUND', 'Menu item not found', 404);
+  if (before && item.trackStock && Number(before.stockQty || 0) !== Number(item.stockQty || 0)) {
+    try {
+      await StockMovement.create({
+        menuItem: item._id,
+        type: 'manual_adjustment',
+        quantity: Math.abs(Number(item.stockQty || 0) - Number(before.stockQty || 0)),
+        beforeQuantity: Number(before.stockQty || 0),
+        afterQuantity: Number(item.stockQty || 0),
+        reason: 'Manual stock count adjustment',
+        performedBy: req.staff.id
+      });
+    } catch (err) {
+      await MenuItem.updateOne({ _id: item._id, stockQty: item.stockQty }, { $set: { stockQty: before.stockQty } });
+      throw err;
+    }
+  }
   touchMenu();
   await audit(req.staff, 'item.update', 'MenuItem', item._id, before, req.body);
   res.json({ ok: true, data: item });

@@ -38,7 +38,7 @@ function buildNav() {
 let navigationVersion = 0;
 async function router() {
   const version = ++navigationVersion;
-  const route = (location.hash.replace(/^#\\/?/, '') || 'dashboard').split('?')[0];
+  const route = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0];
   const item = NAV.find((n) => n.route === route) || NAV[0];
   $$('#side-nav a, #mobile-nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === item.route));
   $('#page-title').textContent = item.label;
@@ -54,8 +54,10 @@ async function router() {
   try {
     const mod = await item.load();
     if (version !== navigationVersion) return;
-    root.replaceChildren();
-    await mod.render(root);
+    const viewRoot = document.createElement('div');
+    await mod.render(viewRoot);
+    if (version !== navigationVersion) return;
+    root.replaceChildren(...viewRoot.childNodes);
   } catch (err) {
     if (version !== navigationVersion) return;
     root.replaceChildren(el('div', { class: 'panel text-danger', role: 'alert' },

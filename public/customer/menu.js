@@ -242,11 +242,21 @@ function itemRow(item) {
   const tags = el('div', { class: 'item-tags' });
   for (const tag of item.tags || []) tags.append(el('span', { class: 'tag', text: t(`menu.tags.${tag}`) }));
 
+  const photoCredit = item.image?.source === 'wikimedia_commons'
+    ? el('p', { class: 'photo-credit' },
+        el('a', { href: item.image.sourcePageUrl || 'https://commons.wikimedia.org/', target: '_blank', rel: 'noopener noreferrer', text: `Photo: ${item.image.author || 'Wikimedia Commons'}` }),
+        item.image.license ? ' · ' : '',
+        item.image.licenseUrl
+          ? el('a', { href: item.image.licenseUrl, target: '_blank', rel: 'noopener noreferrer', text: item.image.license })
+          : (item.image.license || '')
+      )
+    : null;
   const body = el('div', { class: 'item-body' },
     el('p', { class: 'item-name', text: locName(item.name) }),
     el('p', { class: 'item-desc', text: locDesc(item) }),
     tags,
-    el('p', { class: 'item-price', style: 'margin:6px 0 0;', text: money(item.price, state.currency) })
+    el('p', { class: 'item-price', style: 'margin:6px 0 0;', text: money(item.price, state.currency) }),
+    photoCredit
   );
 
   const action = el('div', { class: 'item-action' });

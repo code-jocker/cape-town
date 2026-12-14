@@ -567,3 +567,8 @@ body.printing #print-area {
 .k-item-line{list-style:none}
 .k-item-line .opts,.k-item-line .t-note{grid-column:1/-1}
 .k-item-line .t-note{font-size:.8rem;color:var(--color-text-muted)}
+
+.ticket.priority-urgent{outline:2px solid #d97706;outline-offset:-2px}
+.ticket.priority-vip{outline:2px solid #7c3aed;outline-offset:-2px}
+.ticket.priority-urgent .t-no::after{content:' · URGENT';color:#b45309;font-size:.7em}
+.ticket.priority-vip .t-no::after{content:' · VIP';color:#6d28d9;font-size:.7em}

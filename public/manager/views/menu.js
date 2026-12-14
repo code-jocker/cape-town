@@ -211,7 +211,13 @@ function itemEditor(item) {
 
   // image
   let image = (item && item.image) ? { ...item.image } : { url: '', thumbUrl: '' };
-  const preview = image.thumbUrl ? el('img', { class: 'thumb', src: image.thumbUrl, style: 'width:80px;height:80px', alt: '' }) : el('div', { class: 'thumb', style: 'width:80px;height:80px' });
+  const previewWrap = el('div', { class: 'image-preview-wrap' });
+  const setPreview = (src) => {
+    previewWrap.replaceChildren();
+    if (src) previewWrap.append(el('img', { class: 'thumb', src: assetUrl(src), style: 'width:80px;height:80px;object-fit:cover', alt: '' }));
+    else previewWrap.append(el('div', { class: 'thumb', style: 'width:80px;height:80px' }));
+  };
+  setPreview(image.thumbUrl);
   const file = el('input', { type: 'file', accept: 'image/*' });
   file.addEventListener('change', async () => {
     if (!file.files[0]) return;
@@ -222,7 +228,7 @@ function itemEditor(item) {
       const json = await res.json();
       if (!json.ok) throw new Error((json.error && json.error.message) || 'Upload failed');
       image = json.data;
-      preview.src = assetUrl(image.thumbUrl);
+      setPreview(image.thumbUrl);
       toast('Image uploaded');
     } catch (err) {
       toast(err.message);
@@ -239,7 +245,7 @@ function itemEditor(item) {
     try {
       const data = await api('/api/upload/image/url', { method: 'POST', body: { url } });
       image = data;
-      preview.src = assetUrl(image.thumbUrl);
+      setPreview(image.thumbUrl);
       toast('Image imported and optimized');
     } catch (err) {
       toast(err.message || 'Image import failed');
@@ -301,7 +307,7 @@ function itemEditor(item) {
     field('Available from', f.from),
     field('Available to', f.to),
     field('Tags (comma sep)', f.tags, { full: true }),
-    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, preview, file, remoteImageUrl, importImageBtn),
+    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, file, remoteImageUrl, importImageBtn),
     el('label', { class: 'form-field' }, el('span', { text: 'Is available' }), f.available),
     el('label', { class: 'form-field' }, el('span', { text: 'Track stock' }), f.trackStock),
     field('Stock qty', f.stockQty),

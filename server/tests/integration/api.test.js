@@ -44,6 +44,7 @@ let tokenB; // table 2 QR token
 let simpleItem;
 let optionItem;
 let barItem;
+let dessertItem;
 const cookies = {}; // role -> "ep_token=..."
 
 async function login(username, password) {
@@ -96,6 +97,14 @@ test('integration: API contract end to end', async (t) => {
       station: 'bar',
       isAvailable: true,
       sortOrder: 2
+    });
+    dessertItem = await MenuItem.create({
+      name: { en: 'Chocolate Cake' },
+      price: 3000,
+      category: cat._id,
+      station: 'dessert',
+      isAvailable: true,
+      sortOrder: 3
     });
     optionItem = await MenuItem.create({
       name: { en: 'Steak' },
@@ -218,8 +227,8 @@ test('integration: API contract end to end', async (t) => {
       .set('x-table-token', tokenB)
       .send({
         items: [
-          { menuItemId: String(simpleItem._id), quantity: 1 },
-          { menuItemId: String(barItem._id), quantity: 1 }
+          { menuItemId: String(barItem._id), quantity: 1 },
+          { menuItemId: String(dessertItem._id), quantity: 1 }
         ],
         idempotencyKey: 'itest-station-' + Date.now()
       });

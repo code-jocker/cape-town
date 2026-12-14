@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Order, TRANSITIONS, ACTIVE_STATUSES } from '../models/Order.js';
 import { MenuItem } from '../models/MenuItem.js';
 import { Promo } from '../models/Promo.js';
@@ -228,10 +229,10 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
 
   try {
     if (nextStatus === 'accepted') {
-      await decrementStockForItems(updated.items);
+      await decrementStockForItems(updated.items, { orderId: updated._id, staffId: staff.id });
     }
     if (nextStatus === 'cancelled' && ['accepted', 'preparing'].includes(current)) {
-      await restoreStockForItems(updated.items);
+      await restoreStockForItems(updated.items, { orderId: updated._id, staffId: staff.id, reason: cancelReason.trim() });
     }
   } catch (err) {
     // Stock failure on accept: revert the CAS so the order stays actionable.
@@ -310,24 +311,96 @@ export async function payOrder(orderId, method, staff) {
   return updated;
 }
 
-/** Pay all orders in a session. Every order must be ready or served before any payment is accepted. */
+/** Settle every unpaid order in one MongoDB transaction and one payment record. */
 export async function paySession(sessionId, method, staff) {
-  const orders = await Order.find({ session: sessionId, paymentStatus: { $ne: 'paid' }, status: { $ne: 'cancelled' } })
-    .select('_id status total')
-    .lean();
-  if (!orders.length) throw new AppError('NOTHING_TO_PAY', 'No unpaid orders in this session', 409);
-  const blocked = orders.filter((o) => !['ready', 'served'].includes(o.status));
-  if (blocked.length) {
-    throw new AppError('ORDERS_NOT_READY', 'All orders must be ready or served before the bill can be settled', 409);
+  const tx = await mongoose.startSession();
+  let result;
+  let paidOrders = [];
+  try {
+    await tx.withTransaction(async () => {
+      const { TableSession } = await import('../models/TableSession.js');
+      const tableSession = await TableSession.findById(sessionId).session(tx).lean();
+      if (!tableSession) throw new AppError('SESSION_NOT_FOUND', 'Table session not found', 404);
+      if (tableSession.status !== 'open') throw new AppError('SESSION_CLOSED', 'This table session is already closed', 409);
+
+      const allOrders = await Order.find({ session: sessionId, status: { $ne: 'cancelled' } }).session(tx).lean();
+      const unpaid = allOrders.filter((o) => o.paymentStatus !== 'paid');
+      if (!unpaid.length) throw new AppError('NOTHING_TO_PAY', 'No unpaid orders in this session', 409);
+      const blocked = unpaid.filter((o) => !['ready', 'served'].includes(o.status));
+      if (blocked.length) {
+        throw new AppError('ORDERS_NOT_READY', 'All orders must be ready or served before the bill can be settled', 409);
+      }
+
+      const amount = unpaid.reduce((sum, order) => sum + order.total, 0);
+      const now = new Date();
+      const paymentOrders = unpaid.map((order) => order._id);
+      await Payment.create([{
+        session: sessionId,
+        orders: paymentOrders,
+        amount,
+        method,
+        receivedBy: staff.id
+      }], { session: tx });
+
+      const operations = unpaid.map((order) => {
+        const history = [];
+        if (order.status === 'ready') {
+          history.push({ status: 'served', at: now, by: staff.name, byRole: staff.role });
+        }
+        history.push({ status: 'paid', at: now, by: staff.name, byRole: staff.role });
+        return {
+          updateOne: {
+            filter: { _id: order._id, status: order.status, paymentStatus: { $ne: 'paid' } },
+            update: {
+              $set: { status: 'paid', paymentStatus: 'paid', paymentMethod: method },
+              $push: { statusHistory: { $each: history } }
+            }
+          }
+        };
+      });
+      const updateResult = await Order.bulkWrite(operations, { session: tx, ordered: true });
+      if (updateResult.modifiedCount !== unpaid.length) {
+        throw new AppError('PAYMENT_CONFLICT', 'One or more orders changed while the bill was being settled. No payment was recorded.', 409);
+      }
+
+      const totalAmount = allOrders.reduce((sum, order) => sum + order.total, 0);
+      const sessionUpdate = await TableSession.updateOne(
+        { _id: sessionId, status: 'open' },
+        { $set: { totalAmount, paymentStatus: 'paid', lastActivityAt: now } },
+        { session: tx }
+      );
+      if (sessionUpdate.matchedCount !== 1) {
+        throw new AppError('SESSION_CLOSED', 'The table session changed while payment was being recorded. No payment was recorded.', 409);
+      }
+      paidOrders = unpaid.map((order) => ({ ...order, status: 'paid', paymentStatus: 'paid', paymentMethod: method }));
+      result = { amount, totalAmount, paymentStatus: 'paid' };
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw new AppError('ALREADY_PAID', 'A payment has already been recorded for one or more orders', 409);
+    }
+    throw err;
+  } finally {
+    await tx.endSession();
   }
 
-  for (const order of orders) {
-    await payOrder(order._id, method, staff);
+  await audit(staff, 'session.paid', 'TableSession', sessionId, null, {
+    method,
+    amount: result.amount,
+    orderIds: paidOrders.map((order) => String(order._id))
+  });
+  for (const order of paidOrders) {
+    emitOrderUpdated({
+      id: String(order._id),
+      orderId: String(order._id),
+      no: order.orderNumber,
+      status: 'paid',
+      table: order.table,
+      by: staff.name
+    });
   }
-  const amount = orders.reduce((sum, order) => sum + order.total, 0);
-  const totals = await refreshSessionTotals(sessionId);
-  await audit(staff, 'session.paid', 'TableSession', sessionId, null, { method, amount });
-  return { amount, ...totals };
+  emitStats(await getStats());
+  return result;
 }
 
 /** Customer feedback (once per order, only after served). */
@@ -358,7 +431,7 @@ export async function getStats() {
       return TableSession.countDocuments({ status: 'open' });
     })(),
     Order.aggregate([
-      { $match: { createdAt: { $gte: todayStart }, status: { $ne: 'cancelled' } } },
+      { $match: { createdAt: { $gte: todayStart }, paymentStatus: 'paid', status: { $ne: 'cancelled' } } },
       { $group: { _id: null, revenue: { $sum: '$total' }, count: { $sum: 1 } } }
     ]),
     Order.aggregate([

@@ -64,13 +64,66 @@ async function persistImage(req, res) {
   invalidateMenuCache();
   res.status(201).json({ ok: true, data: { url: image.url, thumbUrl: image.thumbUrl } });
 }
+
+const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
+
+function plainMetadata(value = '') {
+  return String(value).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+    .replace(/&#039;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ').trim().slice(0, 500);
+}
+
+/** GET /api/upload/wikimedia/search?q=... — authenticated manager image search. */
+export const searchWikimediaImages = asyncWrap(async (req, res) => {
+  const query = String(req.query.q || '').trim().replace(/\s+/g, ' ');
+  if (query.length < 2 || query.length > 100) {
+    throw new AppError('INVALID_IMAGE_SEARCH', 'Enter a search term between 2 and 100 characters', 422);
+  }
+  const url = new URL(WIKIMEDIA_API);
+  url.search = new URLSearchParams({
+    action: 'query', generator: 'search', gsrsearch: query, gsrnamespace: '6', gsrlimit: '12',
+    prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: '1200', format: 'json', formatversion: '2'
+  }).toString();
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { 'User-Agent': 'CapeTownMenuImageSearch/1.0 (MediaWiki Action API)', Accept: 'application/json' },
+      signal: globalThis.AbortSignal.timeout(10000)
+    });
+  } catch {
+    throw new AppError('IMAGE_SEARCH_UNAVAILABLE', 'Wikimedia Commons could not be reached. Try again shortly.', 502);
+  }
+  if (!response.ok) throw new AppError('IMAGE_SEARCH_UNAVAILABLE', 'Wikimedia Commons image search failed. Try again shortly.', 502);
+  const payload = await response.json().catch(() => null);
+  if (!payload || payload.error) throw new AppError('IMAGE_SEARCH_UNAVAILABLE', 'Wikimedia Commons returned an invalid response.', 502);
+  const pages = Array.isArray(payload.query?.pages) ? payload.query.pages : Object.values(payload.query?.pages || {});
+  const results = pages.map((page) => {
+    const info = page.imageinfo?.[0];
+    if (!info || !/^image\//i.test(info.mime || '')) return null;
+    const meta = info.extmetadata || {};
+    const artist = plainMetadata(meta.Artist?.value || meta.Credit?.value || '');
+    const license = plainMetadata(meta.LicenseShortName?.value || meta.UsageTerms?.value || 'Licence not specified');
+    const licenseUrl = plainMetadata(meta.LicenseUrl?.value || '');
+    const sourcePageUrl = `https://commons.wikimedia.org/wiki/${encodeURIComponent(String(page.title || '').replace(/ /g, '_'))}`;
+    const attributionRequired = !/^public domain|^cc0\b/i.test(license);
+    return {
+      title: String(page.title || '').replace(/^File:/, ''), thumbUrl: info.thumburl || info.url || '',
+      imageUrl: info.url || '', sourcePageUrl, author: artist, license, licenseUrl,
+      attribution: [String(page.title || '').replace(/^File:/, ''), artist, license].filter(Boolean).join(' — '), attributionRequired
+    };
+  }).filter((item) => item && item.thumbUrl && item.imageUrl);
+  res.set('Cache-Control', 'private, max-age=300');
+  res.json({ ok: true, data: { results } });
+});
+
 export const uploadImage = asyncWrap(persistImage);
 
 export const downloadImage = asyncWrap(async (req, res) => {
   let parsed;
   try { parsed = new URL(req.body?.url); } catch { throw new AppError('INVALID_IMAGE_URL', 'A valid image URL is required', 422); }
-  if (parsed.protocol !== 'https:' || parsed.hostname !== 'cdn.pixabay.com' || parsed.username || parsed.password) {
-    throw new AppError('IMAGE_HOST_NOT_ALLOWED', 'Only HTTPS Pixabay CDN image URLs are accepted', 422);
+  const allowedHosts = new Set(['cdn.pixabay.com', 'res.cloudinary.com', 'upload.wikimedia.org', 'commons.wikimedia.org']);
+  if (parsed.protocol !== 'https:' || !allowedHosts.has(parsed.hostname) || parsed.username || parsed.password || parsed.port) {
+    throw new AppError('IMAGE_HOST_NOT_ALLOWED', 'Only HTTPS Pixabay, Cloudinary, or Wikimedia Commons image URLs are accepted', 422);
   }
   let response;
   try {

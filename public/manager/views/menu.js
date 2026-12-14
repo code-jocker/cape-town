@@ -247,6 +247,7 @@ function itemEditor(item) {
     else previewWrap.append(el('div', { class: 'thumb', style: 'width:80px;height:80px' }));
   };
   setPreview(image.thumbUrl);
+  const imageCredit = el('small', { class: 'muted', style: 'font-size:0.75rem;max-width:260px;overflow-wrap:anywhere', text: image.attribution ? `Image credit: ${image.attribution}` : '' });
   const file = el('input', { type: 'file', accept: 'image/*' });
   file.addEventListener('change', async () => {
     if (!file.files[0]) return;
@@ -256,11 +257,69 @@ function itemEditor(item) {
       const res = await fetch(apiUrl('/api/upload/image'), { method: 'POST', body: fd, credentials: 'include' });
       const json = await res.json();
       if (!json.ok) throw new Error((json.error && json.error.message) || 'Upload failed');
-      image = json.data;
+      image = { ...json.data, source: 'upload' };
       setPreview(image.thumbUrl);
+      imageCredit.textContent = '';
       toast('Image uploaded');
     } catch (err) {
       toast(err.message);
+    }
+  });
+
+
+  // Search Wikimedia Commons for reusable food photography.
+  const commonsQuery = el('input', { class: 'input', placeholder: 'Search Wikimedia Commons (e.g. grilled chicken, cappuccino)…', value: (item && item.name && item.name.en) || '' });
+  const commonsSearch = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Search Commons' });
+  const commonsStatus = el('p', { class: 'muted', style: 'margin:6px 0;font-size:0.8rem' });
+  const commonsResults = el('div', { class: 'full', style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:260px;overflow:auto' });
+  const commonsPanel = el('div', { class: 'full', style: 'display:grid;gap:8px;padding:10px;border:1px solid var(--border,#ddd);border-radius:10px' },
+    el('strong', { text: 'Search Wikimedia Commons' }),
+    el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, commonsQuery, commonsSearch),
+    commonsStatus, commonsResults,
+    el('small', { class: 'muted', text: 'Images are imported into your restaurant image storage. Check each file’s licence and attribution requirements before publishing.' })
+  );
+  commonsSearch.addEventListener('click', async () => {
+    const query = commonsQuery.value.trim();
+    if (query.length < 2) return toast('Enter at least 2 characters to search');
+    commonsSearch.disabled = true;
+    commonsStatus.textContent = 'Searching Wikimedia Commons…';
+    commonsResults.replaceChildren();
+    try {
+      const data = await api('/api/upload/wikimedia/search?q=' + encodeURIComponent(query));
+      const results = data.results || [];
+      commonsStatus.textContent = results.length ? `${results.length} images found. Select one to import it.` : 'No matching images found. Try another search.';
+      for (const result of results) {
+        const card = el('div', { style: 'display:grid;gap:6px;align-content:start;min-width:0;padding:8px;border:1px solid var(--border,#ddd);border-radius:8px' });
+        const photo = el('img', { src: result.thumbUrl, alt: result.title, loading: 'lazy', style: 'width:100%;height:105px;object-fit:cover;border-radius:6px;background:#eee' });
+        const title = el('div', { text: result.title, style: 'font-size:0.78rem;font-weight:600;overflow-wrap:anywhere' });
+        const credit = el('div', { text: [result.author, result.license].filter(Boolean).join(' · ') || 'Licence details unavailable', style: 'font-size:0.7rem;color:var(--muted,#666);overflow-wrap:anywhere' });
+        const use = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: 'Use this image' });
+        use.addEventListener('click', async () => {
+          use.disabled = true;
+          use.textContent = 'Importing…';
+          try {
+            const stored = await api('/api/upload/image/url', { method: 'POST', body: { url: result.thumbUrl } });
+            image = {
+              ...stored, source: 'wikimedia_commons', sourcePageUrl: result.sourcePageUrl, title: result.title,
+              author: result.author, license: result.license, licenseUrl: result.licenseUrl,
+              attribution: result.attribution, attributionRequired: result.attributionRequired
+            };
+            setPreview(image.thumbUrl);
+            imageCredit.textContent = image.attribution ? `Image credit: ${image.attribution}` : 'Wikimedia Commons image selected';
+            toast('Commons image imported. Attribution will be shown on the customer menu.');
+          } catch (err) {
+            toast(err.message || 'Could not import this Commons image');
+            use.disabled = false;
+            use.textContent = 'Use this image';
+          }
+        });
+        card.append(photo, title, credit, use);
+        commonsResults.append(card);
+      }
+    } catch (err) {
+      commonsStatus.textContent = err.message || 'Image search failed. Please try again.';
+    } finally {
+      commonsSearch.disabled = false;
     }
   });
 
@@ -281,8 +340,9 @@ function itemEditor(item) {
     const selected = cloudinaryPhotos.find(([id]) => id === cloudinaryLibrary.value);
     if (!selected) return toast('Choose a photo first');
     const url = `https://res.cloudinary.com/dhzb3n6s8/image/upload/f_auto,q_auto,w_900,c_limit/${selected[0]}.jpg`;
-    image = { url, thumbUrl: url, storage: 'cloudinary' };
+    image = { url, thumbUrl: url, storage: 'cloudinary', source: 'cloudinary' };
     setPreview(url);
+    imageCredit.textContent = '';
     toast('Cloudinary photo selected. Save the menu item to apply it.');
   });
 
@@ -295,8 +355,9 @@ function itemEditor(item) {
     importImageBtn.disabled = true;
     try {
       const data = await api('/api/upload/image/url', { method: 'POST', body: { url } });
-      image = data;
+      image = { ...data, source: url.includes('pixabay') ? 'pixabay' : (url.includes('cloudinary') ? 'cloudinary' : undefined) };
       setPreview(image.thumbUrl);
+      imageCredit.textContent = '';
       toast('Image imported and optimized');
     } catch (err) {
       toast(err.message || 'Image import failed');
@@ -358,7 +419,8 @@ function itemEditor(item) {
     field('Available from', f.from),
     field('Available to', f.to),
     field('Tags (comma sep)', f.tags, { full: true }),
-    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, file, cloudinaryLibrary, useCloudinaryImage, remoteImageUrl, importImageBtn),
+    el('div', { class: 'full', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, previewWrap, imageCredit, file, cloudinaryLibrary, useCloudinaryImage, remoteImageUrl, importImageBtn),
+    commonsPanel,
     el('label', { class: 'form-field' }, el('span', { text: 'Is available' }), f.available),
     el('label', { class: 'form-field' }, el('span', { text: 'Track stock' }), f.trackStock),
     field('Stock qty', f.stockQty),

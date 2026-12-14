@@ -70,6 +70,21 @@ export const patchItemPreparation = asyncWrap(async (req, res) => {
   res.json({ ok: true, data: order });
 });
 
+/** PATCH /api/orders/:id/priority — manager-only kitchen priority control. */
+export const patchPriority = asyncWrap(async (req, res) => {
+  const before = await Order.findById(req.params.id).select('priority status').lean();
+  if (!before) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+  if (['paid', 'cancelled', 'served'].includes(before.status)) throw new AppError('ORDER_LOCKED', 'Completed orders cannot be reprioritized', 409);
+  const order = await Order.findOneAndUpdate(
+    { _id: req.params.id, status: before.status },
+    { $set: { priority: req.body.priority } },
+    { new: true }
+  ).lean();
+  if (!order) throw new AppError('ORDER_ALREADY_UPDATED', 'The order changed. Refresh and try again.', 409);
+  await audit(req.staff, 'order.priority', 'Order', req.params.id, { priority: before.priority || 'normal' }, { priority: order.priority });
+  res.json({ ok: true, data: order });
+});
+
 /** PATCH /api/orders/:id — manager: edit notes. */
 export const patchOrder = asyncWrap(async (req, res) => {
   const before = await Order.findById(req.params.id).lean();

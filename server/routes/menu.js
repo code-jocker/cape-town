@@ -68,6 +68,7 @@ const reorderSchema = z.object({
 });
 
 // Staff-visible menu data
+router.get('/stock-movements', requireAuth, requireRole('manager'), menu.listStockMovements);
 router.get('/items', requireAuth, menu.listItems);
 router.get('/categories', requireAuth, menu.listCategories);
 

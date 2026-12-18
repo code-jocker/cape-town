@@ -5,9 +5,8 @@ import { logger } from '../utils/logger.js';
 const RETRY_MAX = 10;
 
 /**
- * Connect to MongoDB with retry + backoff.
- * In development with no MONGODB_URI, spins up an in-memory MongoDB
- * (mongodb-memory-server) so the app runs with zero external setup.
+ * Connect once and keep a small warm pool available for interactive requests.
+ * The pool avoids repeatedly opening database connections under normal load.
  */
 export async function connectDB() {
   let uri = config.mongoUri;
@@ -21,7 +20,15 @@ export async function connectDB() {
 
   for (let attempt = 1; attempt <= RETRY_MAX; attempt++) {
     try {
-      const conn = await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
+      const conn = await mongoose.connect(uri, {
+        serverSelectionTimeoutMS: 8000,
+        connectTimeoutMS: 10000,
+        socketTimeoutMS: 45000,
+        maxPoolSize: 10,
+        minPoolSize: config.isProd ? 1 : 0,
+        maxIdleTimeMS: 30000,
+        family: 4
+      });
       logger.info({ host: conn.connection.host, db: conn.connection.name }, 'MongoDB connected');
 
       conn.connection.on('error', (err) => logger.error({ err }, 'MongoDB error'));

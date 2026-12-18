@@ -11,6 +11,7 @@ const statusSchema = z.object({ status: z.enum(['accepted', 'preparing', 'ready'
 const itemPreparationSchema = z.object({ status: z.enum(['preparing', 'paused', 'ready']) });
 const cancelSchema = z.object({ reason: z.string().min(3).max(300) });
 const paySchema = z.object({ method: z.enum(['cash', 'card', 'momo']) });
+const refundSchema = z.object({ reason: z.string().min(3).max(300), idempotencyKey: z.string().min(12).max(100) });
 const prioritySchema = z.object({ priority: z.enum(['normal', 'urgent', 'vip']) });
 const editSchema = z.object({ notes: z.string().max(300) });
 
@@ -24,4 +25,5 @@ router.patch('/:id/items/:itemIndex/preparation', requireRole('chef', 'manager')
 router.patch('/:id', requireRole('manager'), validate(editSchema), orders.patchOrder);
 router.post('/:id/cancel', validate(cancelSchema), orders.cancelOrder);
 router.post('/:id/pay', requireRole('waiter', 'manager', 'chef'), validate(paySchema), orders.pay);
+router.post('/:id/refund', requireRole('manager'), validate(refundSchema), orders.refund);
 export default router;

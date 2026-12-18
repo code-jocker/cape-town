@@ -174,6 +174,18 @@ test('integration: API contract end to end', async (t) => {
     const supplier = await request(app).post('/api/inventory/suppliers').set('Cookie', cookies.manager)
       .send({ name: 'Test supplier', phone: '+250700000000' });
     assert.equal(supplier.status, 201);
+    const inactiveSupplier = await request(app).post('/api/inventory/suppliers').set('Cookie', cookies.manager)
+      .send({ name: 'Inactive supplier', isActive: false });
+    assert.equal(inactiveSupplier.status, 201);
+    const inactivePurchase = await request(app).post('/api/inventory/purchases').set('Cookie', cookies.manager)
+      .send({ supplier: inactiveSupplier.body.data._id, lines: [{ ingredient: ingredient._id, quantity: 1, unitCost: 1000 }] });
+    assert.equal(inactivePurchase.status, 409, 'inactive suppliers cannot receive new purchase orders');
+    const duplicateLines = await request(app).post('/api/inventory/purchases').set('Cookie', cookies.manager)
+      .send({ supplier: supplier.body.data._id, lines: [
+        { ingredient: ingredient._id, quantity: 1, unitCost: 1000 },
+        { ingredient: ingredient._id, quantity: 2, unitCost: 1200 }
+      ] });
+    assert.equal(duplicateLines.status, 422, 'duplicate ingredient lines must be rejected by request validation');
     const po = await request(app).post('/api/inventory/purchases').set('Cookie', cookies.manager)
       .send({ supplier: supplier.body.data._id, lines: [{ ingredient: ingredient._id, quantity: 3, unitCost: 1200 }] });
     assert.equal(po.status, 201);

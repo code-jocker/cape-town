@@ -108,7 +108,7 @@ export const updateSupplier = asyncWrap(async (req,res) => {
 });
 export const listPurchases = asyncWrap(async (_req,res) => send(res,await PurchaseOrder.find().sort({createdAt:-1}).limit(200).populate('supplier','name').populate('lines.ingredient','name unit').lean()));
 export const createPurchase = asyncWrap(async (req,res) => {
- const supplier=await Supplier.findById(req.body.supplier); if(!supplier) throw new AppError('SUPPLIER_NOT_FOUND','Supplier not found',404);
+ const supplier=await Supplier.findById(req.body.supplier); if(!supplier) throw new AppError('SUPPLIER_NOT_FOUND','Supplier not found',404); if(!supplier.isActive) throw new AppError('SUPPLIER_INACTIVE','This supplier is inactive and cannot be used for new purchases',409);
  const purchase=await PurchaseOrder.create({purchaseNumber:'PO-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+nanoid(5).toUpperCase(),supplier:supplier._id,lines:req.body.lines,notes:req.body.notes||'',createdBy:req.staff.id});
  await audit(req.staff,'purchase.create','PurchaseOrder',purchase._id,null,{purchaseNumber:purchase.purchaseNumber});
  send(res,purchase,201);

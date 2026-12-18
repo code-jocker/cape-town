@@ -8,6 +8,7 @@ import { API_BASE_URL } from './api.js';
 let socket = null;
 const handlers = new Map();
 let onReconnect = null;
+const connectionHandlers = new Set();
 let banner = null;
 let bannerMode = 'none';
 let customerCtx = { tableToken: null, orderIds: [] };
@@ -28,11 +29,12 @@ export async function connectSocket({ mode = 'staff', tableToken = null, orderId
     hideBanner();
     const payload = mode === 'customer' ? { tableToken: customerCtx.tableToken, orderIds: customerCtx.orderIds } : {};
     socket.emit('join', payload);
+    notifyConnection(true);
     if (onReconnect && socket.recovered !== true) onReconnect();
     if (onReady) onReady();
   });
-  socket.on('disconnect', () => showBanner('reconnecting'));
-  socket.io.on('reconnect_attempt', () => showBanner('reconnecting'));
+  socket.on('disconnect', () => { notifyConnection(false); showBanner('reconnecting'); });
+  socket.io.on('reconnect_attempt', () => { notifyConnection(false); showBanner('reconnecting'); });
   for (const [event, fns] of handlers) for (const fn of fns) socket.on(event, fn);
 }
 
@@ -49,6 +51,16 @@ export function on(event, fn) {
 }
 export function emit(event, payload) { if (socket && socket.connected) socket.emit(event, payload); }
 export function is_connected() { return !!(socket && socket.connected); }
+export function onConnectionChange(fn) {
+  connectionHandlers.add(fn);
+  fn(is_connected());
+  return () => connectionHandlers.delete(fn);
+}
+function notifyConnection(connected) {
+  for (const fn of connectionHandlers) {
+    try { fn(connected); } catch {}
+  }
+}
 
 function loadIoScript() {
   if (window.io) return Promise.resolve();

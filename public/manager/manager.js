@@ -3,7 +3,7 @@
  * Each view is a lazy-loaded module exporting { title, render(root) }.
  */
 import { $, $$, el } from '../shared/dom.js';
-import { connectSocket, on, setOnReconnect } from '../shared/socket.js';
+import { connectSocket, on, onConnectionChange } from '../shared/socket.js';
 import { requireStaff, logout } from '../shared/auth.js';
 import { initModal, toast } from './ui.js';
 
@@ -76,6 +76,7 @@ async function boot() {
   const clockTimer = setInterval(clock, 30000);
   window.addEventListener('pagehide', () => clearInterval(clockTimer), { once: true });
   $('#logout').addEventListener('click', logout);
+  $('#refresh-page').addEventListener('click', () => router());
   const sidebar = $('#sidebar'); const backdrop = $('#side-backdrop');
   const setSidebar = (open) => { sidebar.classList.toggle('open', open); backdrop.classList.toggle('show', open); };
   $('#menu-toggle').addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
@@ -87,12 +88,18 @@ async function boot() {
   on('stats:update', (payload) => { for (const fn of liveListeners) { try { fn(payload); } catch {} } });
   on('order:new', () => toast('New order received'));
   on('order:updated', (p) => { if (p?.status === 'ready') toast(`Order ${p.no || ''} is ready`); });
-  setOnReconnect(() => $('#live-dot').classList.remove('off'));
+  const unsubscribeConnection = onConnectionChange((connected) => {
+    $('#live-dot').classList.toggle('off', !connected);
+    $('#live-dot').title = connected ? 'Live updates connected' : 'Live updates disconnected';
+    $('#live-status').textContent = connected ? 'Live' : 'Offline updates';
+  });
+  window.addEventListener('pagehide', unsubscribeConnection, { once: true });
   // Realtime is optional: never hold the first manager screen behind it.
   await router();
-  connectSocket({ mode: 'staff', onReady: () => $('#live-dot').classList.remove('off') })
+  connectSocket({ mode: 'staff' })
     .catch(() => {
       $('#live-dot').classList.add('off');
+      $('#live-status').textContent = 'Live updates unavailable';
       toast('Live updates unavailable. Dashboard remains usable.', 'warning');
     });
 }

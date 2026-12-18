@@ -833,3 +833,16 @@
 }
 
 .inv-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0;padding:14px}.inv-row>div{min-width:150px;flex:1}@media(max-width:640px){.inv-row{align-items:flex-start}.inv-row button{min-height:40px}}
+
+
+.live-status {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .live-status { display: none; }
+  #refresh-page span { display: none; }
+  .topbar { gap: 8px; padding: 10px 12px; }
+  .topbar-right { gap: 8px; }
+}

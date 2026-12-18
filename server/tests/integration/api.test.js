@@ -149,8 +149,11 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(res.headers['cache-control'], 'no-store');
   });
 
-  await t.test('staff logins issue cookies; bad password is 401', async () => {
+  await t.test('staff logins accept usernames and email addresses; bad password is 401', async () => {
     assert.ok(cookies.manager && cookies.chef && cookies.waiter, 'all three roles logged in');
+    await User.updateOne({ username: 'manager' }, { $set: { email: 'manager@test.local' } });
+    const byEmail = await login(' MANAGER@TEST.LOCAL ', 'Paradize2026');
+    assert.equal(byEmail.status, 200, 'email lookup is case-insensitive and trims whitespace');
     const bad = await request(app).post('/api/auth/login').send({ username: 'manager', password: 'nope' });
     assert.equal(bad.status, 401);
   });

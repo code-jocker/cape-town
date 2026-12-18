@@ -20,23 +20,32 @@
       {
         "source": "/sw.js",
         "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          },
-          {
-            "key": "Service-Worker-Allowed",
-            "value": "/"
-          }
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+          { "key": "Service-Worker-Allowed", "value": "/" }
+        ]
+      },
+      {
+        "source": "/login.html",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+        ]
+      },
+      {
+        "source": "/login.js",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+        ]
+      },
+      {
+        "source": "/shared/api.js",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
         ]
       },
       {
         "source": "**/*.@(js|css|png|jpg|jpeg|svg|webp|woff2)",
         "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "public,max-age=3600"
-          }
+          { "key": "Cache-Control", "value": "public,max-age=3600" }
         ]
       }
     ],

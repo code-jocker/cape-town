@@ -11,12 +11,6 @@ import { asyncWrap } from '../utils/asyncWrap.js';
 
 const send = (res, data, status = 200) => res.status(status).json({ ok: true, data });
 const idOk = id => mongoose.isValidObjectId(id);
-const loadIngredient = async id => {
-  if (!idOk(id)) throw new AppError('INVALID_ID', 'Invalid ingredient ID', 400);
-  const row = await Ingredient.findById(id);
-  if (!row) throw new AppError('INGREDIENT_NOT_FOUND', 'Ingredient not found', 404);
-  return row;
-};
 export const listIngredients = asyncWrap(async (_req,res) => send(res, await Ingredient.find().sort({name:1}).lean()));
 export const createIngredient = asyncWrap(async (req,res) => {
   const row = await Ingredient.create(req.body);
@@ -31,26 +25,58 @@ export const updateIngredient = asyncWrap(async (req,res) => {
   send(res,row);
 });
 export const adjustStock = asyncWrap(async (req,res) => {
-  const row = await loadIngredient(req.params.id);
-  const before = row.currentStock, after = req.body.quantity;
-  if (req.body.mode === 'set') {
-    row.currentStock = after;
-  } else {
-    row.currentStock = before + (req.body.mode === 'add' ? after : -after);
+  const tx = await mongoose.startSession();
+  let row, before, after;
+  try {
+    await tx.withTransaction(async () => {
+      // Read and write inside one transaction so concurrent adjustments cannot
+      // silently overwrite one another with a stale balance.
+      row = await Ingredient.findById(req.params.id).session(tx);
+      if (!row) throw new AppError('INGREDIENT_NOT_FOUND','Ingredient not found',404);
+      before = row.currentStock;
+      after = req.body.mode === 'set'
+        ? req.body.quantity
+        : before + (req.body.mode === 'add' ? req.body.quantity : -req.body.quantity);
+      if (after < 0) throw new AppError('INSUFFICIENT_STOCK','Adjustment would make stock negative',409);
+      if (after === before) return;
+      row.currentStock = after;
+      await row.save({ session: tx });
+      await IngredientMovement.create([{
+        ingredient: row._id, type: 'adjustment', quantity: Math.abs(after - before),
+        beforeQuantity: before, afterQuantity: after, reason: req.body.reason,
+        performedBy: req.staff.id
+      }], { session: tx });
+    });
+  } finally {
+    await tx.endSession();
   }
-  if (row.currentStock < 0) throw new AppError('INSUFFICIENT_STOCK','Adjustment would make stock negative',409);
-  if (row.currentStock === before) return send(res,row);
-  await row.save();
-  await IngredientMovement.create({ingredient:row._id,type:'adjustment',quantity:Math.abs(row.currentStock-before),beforeQuantity:before,afterQuantity:row.currentStock,reason:req.body.reason,performedBy:req.staff.id});
-  await audit(req.staff,'ingredient.adjust','Ingredient',row._id,{currentStock:before},{currentStock:row.currentStock,reason:req.body.reason});
+  if (after !== before) {
+    await audit(req.staff,'ingredient.adjust','Ingredient',row._id,{currentStock:before},{currentStock:after,reason:req.body.reason});
+  }
   send(res,row);
 });
 export const recordWastage = asyncWrap(async (req,res) => {
-  const row = await loadIngredient(req.params.id), before=row.currentStock;
-  if (before < req.body.quantity) throw new AppError('INSUFFICIENT_STOCK','Wastage exceeds available stock',409);
-  row.currentStock -= req.body.quantity; await row.save();
-  await IngredientMovement.create({ingredient:row._id,type:'wastage',quantity:req.body.quantity,beforeQuantity:before,afterQuantity:row.currentStock,reason:req.body.reason,performedBy:req.staff.id});
-  await audit(req.staff,'ingredient.wastage','Ingredient',row._id,{currentStock:before},{currentStock:row.currentStock,reason:req.body.reason});
+  const tx = await mongoose.startSession();
+  let row, before, after;
+  try {
+    await tx.withTransaction(async () => {
+      row = await Ingredient.findById(req.params.id).session(tx);
+      if (!row) throw new AppError('INGREDIENT_NOT_FOUND','Ingredient not found',404);
+      before = row.currentStock;
+      if (before < req.body.quantity) throw new AppError('INSUFFICIENT_STOCK','Wastage exceeds available stock',409);
+      after = before - req.body.quantity;
+      row.currentStock = after;
+      await row.save({ session: tx });
+      await IngredientMovement.create([{
+        ingredient: row._id, type: 'wastage', quantity: req.body.quantity,
+        beforeQuantity: before, afterQuantity: after, reason: req.body.reason,
+        performedBy: req.staff.id
+      }], { session: tx });
+    });
+  } finally {
+    await tx.endSession();
+  }
+  await audit(req.staff,'ingredient.wastage','Ingredient',row._id,{currentStock:before},{currentStock:after,reason:req.body.reason});
   send(res,row);
 });
 export const movements = asyncWrap(async (req,res) => {

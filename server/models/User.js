@@ -10,6 +10,7 @@ const userSchema = new Schema(
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['manager', 'chef', 'waiter'], required: true },
     isActive: { type: Boolean, default: true },
+    tokenVersion: { type: Number, default: 0, min: 0 },
     failedLogins: { type: Number, default: 0, select: false },
     lockUntil: { type: Date, default: null, select: false },
     lastLogin: { type: Date, default: null }

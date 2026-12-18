@@ -14,8 +14,6 @@ function goTo(role) {
   else location.href = homeFor(role);
 }
 
-// Do not bounce back to a protected dashboard immediately after logout,
-// even if a browser delays applying the cookie-expiry response.
 if (params.get('loggedOut') !== '1') {
   api('/api/auth/me')
     .then((me) => goTo(me.role))
@@ -37,19 +35,21 @@ form.addEventListener('submit', async (e) => {
 
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  btn.textContent = 'Signing in…';
+  btn.textContent = 'Connecting…';
 
   try {
-    const me = await api('/api/auth/login', { method: 'POST', body: { username, password } });
+    const me = await api('/api/auth/login', { method: 'POST', body: { username, password }, timeout: 25000 });
     goTo(me.role);
   } catch (err) {
     if (err instanceof ApiError) {
-      if (err.code === 'ACCOUNT_LOCKED' || err.code === 'RATE_LIMITED') {
-        errBox.textContent = err.message;
-      } else if (err.code === 'ACCOUNT_DISABLED') {
+      if (err.code === 'ACCOUNT_LOCKED' || err.code === 'RATE_LIMITED' || err.code === 'ACCOUNT_DISABLED') {
         errBox.textContent = err.message;
       } else if (err.code === 'BAD_CREDENTIALS') {
         errBox.textContent = 'Username/email or password is incorrect. Check your details and try again.';
+      } else if (err.code === 'REQUEST_TIMEOUT') {
+        errBox.textContent = 'The sign-in server did not respond in time. Wait a moment and try again.';
+      } else if (err.code === 'NETWORK_ERROR') {
+        errBox.textContent = 'Unable to reach the sign-in server. Check your internet connection or try again in a moment.';
       } else if (err.status >= 500) {
         errBox.textContent = 'The sign-in service is temporarily unavailable. Please try again shortly.';
       } else {
@@ -57,7 +57,7 @@ form.addEventListener('submit', async (e) => {
       }
     } else {
       console.error('Staff sign-in failed:', err);
-      errBox.textContent = 'Cannot connect to the sign-in service. Check your internet connection and try again.';
+      errBox.textContent = 'An unexpected sign-in error occurred. Refresh the page and try again.';
     }
     errBox.hidden = false;
     $('#password').select();

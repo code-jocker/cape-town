@@ -338,6 +338,10 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(resumed.status, 200);
     assert.equal(resumed.body.data.isPaused, false);
     assert.equal(resumed.body.data.isAvailable, true);
+
+    // Keep this isolated fixture from changing stock-movement totals in later tests.
+    await StockMovement.deleteMany({ menuItem: pausedItem._id });
+    await MenuItem.deleteOne({ _id: pausedItem._id });
   });
 
   await t.test('order missing a required option is rejected', async () => {

@@ -11,12 +11,6 @@ import { asyncWrap } from '../utils/asyncWrap.js';
 
 const send = (res, data, status = 200) => res.status(status).json({ ok: true, data });
 const idOk = id => mongoose.isValidObjectId(id);
-const loadIngredient = async id => {
-  if (!idOk(id)) throw new AppError('INVALID_ID', 'Invalid ingredient ID', 400);
-  const row = await Ingredient.findById(id);
-  if (!row) throw new AppError('INGREDIENT_NOT_FOUND', 'Ingredient not found', 404);
-  return row;
-};
 export const listIngredients = asyncWrap(async (_req,res) => send(res, await Ingredient.find().sort({name:1}).lean()));
 export const createIngredient = asyncWrap(async (req,res) => {
   const row = await Ingredient.create(req.body);

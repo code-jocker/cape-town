@@ -26,7 +26,7 @@
         <div class="station-filter" id="station-filter" role="tablist" aria-label="Station filter">
           <button class="chip active" data-station="all" role="tab">All</button><button class="chip" data-station="kitchen" role="tab">Kitchen</button><button class="chip" data-station="bar" role="tab">Bar</button><button class="chip" data-station="dessert" role="tab">Dessert</button>
         </div>
-        <button class="btn btn-ghost btn-sm" id="stock-btn" title="Out-of-stock">Stock</button><button class="btn btn-ghost btn-sm" id="sound-btn" title="Toggle sound">🔊</button><button class="btn btn-primary btn-sm" id="shift-btn">Start shift</button>
+        <button class="btn btn-ghost btn-sm" id="stock-btn" title="Out-of-stock">Stock</button><button class="btn btn-ghost btn-sm" id="sound-btn" title="Toggle sound">🔊</button><button class="btn btn-primary btn-sm" id="shift-btn">Start shift</button><button class="btn btn-ghost btn-sm" id="logout-btn" type="button">Log out</button>
       </div>
     </header>
     <div class="k-summary" id="k-summary"></div>
@@ -41,7 +41,7 @@
     <div class="stock-panel" id="stock-panel" hidden><div class="stock-head"><h2>Menu availability</h2><button class="btn btn-ghost btn-sm" id="stock-close">Close</button></div><input class="input" id="stock-search" placeholder="Search items…" /><div class="stock-list" id="stock-list"></div></div>
     <div class="shift-overlay" id="shift-overlay"><div class="shift-card card"><h2>Kitchen display</h2><p class="muted">Tap <strong>Start shift</strong> to enable new-order sounds, vibration and alerts.</p><button class="btn btn-primary btn-lg" id="shift-start">Start shift</button><button class="btn btn-ghost" id="shift-skip">Continue without sound</button></div></div>
     <div class="toast" id="toast" hidden></div><div id="print-area" aria-hidden="true"></div>
-    <script type="module" src="/kitchen/kitchen.js"></script>
-    <script type="module" src="/kitchen/mobile.js?v=20261214-2"></script>
+    <script type="module" src="/kitchen/kitchen.js?v=20261218-1"></script>
+    <script type="module" src="/kitchen/mobile.js?v=20261218-1"></script>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Category } from '../models/Category.js';
 import { MenuItem } from '../models/MenuItem.js';
 import { StockMovement } from '../models/StockMovement.js';
@@ -59,23 +60,36 @@ export const deleteCategory = asyncWrap(async (req, res) => {
 
 /** POST /api/menu/items (manager) */
 export const createItem = asyncWrap(async (req, res) => {
-  const item = await MenuItem.create(req.body);
-  if (item.trackStock && item.stockQty > 0) {
-    try {
-      await StockMovement.create({
-        menuItem: item._id,
-        type: 'opening_balance',
-        quantity: item.stockQty,
-        beforeQuantity: 0,
-        afterQuantity: item.stockQty,
-        reason: 'Opening stock when menu item was created',
-        performedBy: req.staff.id
-      });
-    } catch (err) {
-      await MenuItem.deleteOne({ _id: item._id });
-      throw err;
-    }
+  const tx = await mongoose.startSession();
+  let item;
+  try {
+    await tx.withTransaction(async () => {
+      const trackStock = Boolean(req.body.trackStock);
+      const stockQty = Number(req.body.stockQty || 0);
+      const isPaused = req.body.isAvailable === false;
+      const created = await MenuItem.create([{
+        ...req.body,
+        isPaused,
+        isAvailable: !isPaused && (!trackStock || stockQty > 0)
+      }], { session: tx });
+      item = created[0];
+
+      if (item.trackStock && item.stockQty > 0) {
+        await StockMovement.create([{
+          menuItem: item._id,
+          type: 'opening_balance',
+          quantity: item.stockQty,
+          beforeQuantity: 0,
+          afterQuantity: item.stockQty,
+          reason: 'Opening stock when menu item was created',
+          performedBy: req.staff.id
+        }], { session: tx });
+      }
+    });
+  } finally {
+    await tx.endSession();
   }
+
   touchMenu();
   await audit(req.staff, 'item.create', 'MenuItem', item._id, null, req.body);
   res.status(201).json({ ok: true, data: item });
@@ -83,25 +97,48 @@ export const createItem = asyncWrap(async (req, res) => {
 
 /** PATCH /api/menu/items/:id (manager) */
 export const updateItem = asyncWrap(async (req, res) => {
-  const before = await MenuItem.findById(req.params.id).lean();
-  const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-  if (!item) throw new AppError('ITEM_NOT_FOUND', 'Menu item not found', 404);
-  if (before && item.trackStock && Number(before.stockQty || 0) !== Number(item.stockQty || 0)) {
-    try {
-      await StockMovement.create({
-        menuItem: item._id,
-        type: 'manual_adjustment',
-        quantity: Math.abs(Number(item.stockQty || 0) - Number(before.stockQty || 0)),
-        beforeQuantity: Number(before.stockQty || 0),
-        afterQuantity: Number(item.stockQty || 0),
-        reason: 'Manual stock count adjustment',
-        performedBy: req.staff.id
-      });
-    } catch (err) {
-      await MenuItem.updateOne({ _id: item._id, stockQty: item.stockQty }, { $set: { stockQty: before.stockQty } });
-      throw err;
-    }
+  const tx = await mongoose.startSession();
+  let before;
+  let item;
+  try {
+    await tx.withTransaction(async () => {
+      const doc = await MenuItem.findById(req.params.id).session(tx);
+      if (!doc) throw new AppError('ITEM_NOT_FOUND', 'Menu item not found', 404);
+      before = doc.toObject();
+
+      const changes = req.body;
+      for (const [key, value] of Object.entries(changes)) doc.set(key, value);
+
+      const legacyPause = before.isAvailable === false
+        && (!before.trackStock || Number(before.stockQty || 0) > 0);
+      const isPaused = Object.hasOwn(changes, 'isAvailable')
+        ? changes.isAvailable === false
+        : (before.isPaused ?? legacyPause);
+      doc.isPaused = isPaused;
+      doc.isAvailable = !isPaused && (!doc.trackStock || Number(doc.stockQty || 0) > 0);
+      await doc.save({ session: tx });
+
+      const beforeQty = before.trackStock ? Number(before.stockQty || 0) : 0;
+      const afterQty = doc.trackStock ? Number(doc.stockQty || 0) : 0;
+      if (beforeQty !== afterQty) {
+        await StockMovement.create([{
+          menuItem: doc._id,
+          type: before.trackStock ? 'manual_adjustment' : 'opening_balance',
+          quantity: Math.abs(afterQty - beforeQty),
+          beforeQuantity: beforeQty,
+          afterQuantity: afterQty,
+          reason: before.trackStock
+            ? 'Manual stock count adjustment'
+            : 'Stock tracking enabled with an opening balance',
+          performedBy: req.staff.id
+        }], { session: tx });
+      }
+      item = doc.toObject();
+    });
+  } finally {
+    await tx.endSession();
   }
+
   touchMenu();
   await audit(req.staff, 'item.update', 'MenuItem', item._id, before, req.body);
   res.json({ ok: true, data: item });

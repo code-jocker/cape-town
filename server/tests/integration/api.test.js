@@ -204,6 +204,10 @@ test('integration: API contract end to end', async (t) => {
     assert.ok(expired, 'logout must send an expired ep_token cookie');
     assert.match(expired, /Max-Age=0/i);
     assert.match(expired, /Path=\//i);
+    // Logout now revokes the server token too; obtain a fresh session for later tests.
+    const relogin = await login('manager', 'Paradize2026');
+    assert.equal(relogin.status, 200);
+    cookies.manager = relogin.cookie;
   });
 
   await t.test('tables are manager-only (RBAC)', async () => {

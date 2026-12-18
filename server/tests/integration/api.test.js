@@ -510,13 +510,6 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(res.status, 403);
   });
 
-  await t.test('logout revokes the server-side staff session', async () => {
-    const logout = await request(app).post('/api/auth/logout').set('Cookie', cookies.manager);
-    assert.equal(logout.status, 200);
-    const me = await request(app).get('/api/auth/me').set('Cookie', cookies.manager);
-    assert.equal(me.status, 401);
-  });
-
   await t.test('table QR PNG renders for a manager', async () => {
     const tables = await request(app).get('/api/tables').set('Cookie', cookies.manager);
     const id = tables.body.data[0]._id;
@@ -524,4 +517,11 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(png.status, 200);
     assert.match(png.headers['content-type'], /image\/png/);
   });
-});
+
+
+  await t.test('logout revokes the server-side staff session', async () => {
+    const logout = await request(app).post('/api/auth/logout').set('Cookie', cookies.manager);
+    assert.equal(logout.status, 200);
+    const me = await request(app).get('/api/auth/me').set('Cookie', cookies.manager);
+    assert.equal(me.status, 401);
+  });});

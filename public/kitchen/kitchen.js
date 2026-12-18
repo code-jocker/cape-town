@@ -8,7 +8,7 @@ import { $, $$, el, delegate } from '../shared/dom.js';
 import { api } from '../shared/api.js';
 import { connectSocket, on, setOnReconnect } from '../shared/socket.js';
 import { money, timeHM } from '../shared/format.js';
-import { requireStaff } from '../shared/auth.js';
+import { requireStaff, logout } from '../shared/auth.js';
 import { unlockAudio, disableAudio, audioEnabled, playNewOrder, vibrate, notify, requestNotificationPermission } from '../shared/audio.js';
 
 const state = {
@@ -164,6 +164,19 @@ function buildTicket(order) {
   if (next) {
     actions.append(el('button', { class: 'btn btn-success', 'data-act': next, 'data-id': String(order._id), text: ACTION_LABEL[next] }));
   }
+  if (order.status === 'preparing') {
+    const stationItems = (order.items || []).map((item, index) => ({ item, index }))
+      .filter(({ item }) => state.station === 'all' || item.station === state.station);
+    const stationReady = stationItems.length > 0 && stationItems.every(({ item }) => item.prepStatus === 'ready');
+    if (!stationReady) {
+      actions.append(el('button', {
+        class: 'btn btn-success',
+        'data-act': 'mark-station-ready',
+        'data-id': String(order._id),
+        text: state.station === 'all' ? 'Mark order ready' : 'Mark ' + state.station + ' ready'
+      }));
+    }
+  }
   if (order.status === 'ready') {
     actions.append(el('button', { class: 'btn btn-primary', 'data-act': 'served', 'data-id': String(order._id), text: ACTION_LABEL.served }));
   }
@@ -288,8 +301,36 @@ delegate($('#board'), 'click', '[data-act]', (e, btn) => {
   if (act === 'print') return printTicket(id);
   if (act === 'item-status') return updateItemStatus(id, Number(btn.dataset.index), btn.dataset.status, btn);
   if (act === 'priority') return cyclePriority(id, btn);
+  if (act === 'mark-station-ready') return markStationReady(id, btn);
   doStatus(id, act);
 });
+
+async function markStationReady(id, button) {
+  const order = state.orders.get(String(id));
+  if (!order || order.status !== 'preparing') return;
+  const targets = (order.items || []).map((item, index) => ({ item, index }))
+    .filter(({ item }) => state.station === 'all' || item.station === state.station)
+    .filter(({ item }) => item.prepStatus !== 'ready');
+  if (!targets.length) return;
+  if (!window.confirm(`Mark ${targets.length} ${state.station === 'all' ? 'order item(s)' : state.station + ' item(s)'} ready?`)) return;
+  if (button) button.disabled = true;
+  try {
+    for (const { item, index } of targets) {
+      const current = item.prepStatus || 'queued';
+      if (current === 'queued' || current === 'paused') {
+        await api(`/api/orders/${id}/items/${index}/preparation`, { method: 'PATCH', body: { status: 'preparing' } });
+      }
+      await api(`/api/orders/${id}/items/${index}/preparation`, { method: 'PATCH', body: { status: 'ready' } });
+    }
+    await refresh();
+    toast(state.station === 'all' ? 'Order marked ready' : state.station + ' items marked ready');
+  } catch (err) {
+    toast(err.message || 'Could not mark items ready. Board refreshed.');
+    await refresh();
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
 
 async function cyclePriority(id, button) {
   const order = state.orders.get(String(id));
@@ -379,6 +420,7 @@ delegate($('#stock-list'), 'click', '.switch', async (e, btn) => {
 $('#stock-search').addEventListener('input', (e) => renderStock(e.target.value));
 $('#stock-close').addEventListener('click', () => ($('#stock-panel').hidden = true));
 $('#stock-btn').addEventListener('click', openStock);
+$('#logout-btn')?.addEventListener('click', () => logout());
 $('#k-retry')?.addEventListener('click', () => refresh());
 
 /* ---------------- station filter ---------------- */

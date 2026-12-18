@@ -29,19 +29,26 @@ function readCloudinaryCredentials() {
 
 const env = process.env.NODE_ENV || 'development';
 const cloudinaryCredentials = readCloudinaryCredentials();
+const frontendUrl = (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\\/+$/, '');
+const corsOrigin = [...new Set([
+  ...(process.env.CORS_ORIGIN || '*').split(',').map((s) => s.trim()).filter(Boolean),
+  frontendUrl,
+  'https://digital-menu-scan.web.app',
+  'https://digital-menu-scan.firebaseapp.com'
+])];
 
 export const config = {
   env,
   isProd: env === 'production',
   port: int(process.env.PORT, 3000),
   baseUrl: process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`,
-  frontendUrl: (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\/+$/, ''),
+  frontendUrl,
   tableTokenTtl: process.env.TABLE_TOKEN_TTL || '5y',
   mongoUri: process.env.MONGODB_URI || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret',
   jwtExpires: process.env.JWT_EXPIRES || '7d',
   tableTokenSecret: process.env.TABLE_TOKEN_SECRET || 'dev-table-token-secret',
-  corsOrigin: (process.env.CORS_ORIGIN || '*').split(',').map((s) => s.trim()),
+  corsOrigin,
   uploadDir: process.env.UPLOAD_DIR || 'public/uploads',
   cloudinary: { ...cloudinaryCredentials, isConfigured: Boolean(cloudinaryCredentials.cloudName && cloudinaryCredentials.apiKey && cloudinaryCredentials.apiSecret) },
   rateLimit: {
@@ -62,7 +69,7 @@ if (config.isProd) {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32 || !process.env.TABLE_TOKEN_SECRET || process.env.TABLE_TOKEN_SECRET.length < 32) {
     throw new Error('Production JWT_SECRET and TABLE_TOKEN_SECRET must each be at least 32 characters');
   }
-  if (!/^https:\/\//i.test(config.frontendUrl)) throw new Error('A public HTTPS FRONTEND_URL is required in production');
+  if (!/^https:\\/\\//i.test(config.frontendUrl)) throw new Error('A public HTTPS FRONTEND_URL is required in production');
   if (config.corsOrigin.includes('*') || !process.env.CORS_ORIGIN) throw new Error('A comma-separated explicit CORS_ORIGIN allowlist is required in production');
   if (process.env.JWT_SECRET === process.env.TABLE_TOKEN_SECRET) throw new Error('JWT_SECRET and TABLE_TOKEN_SECRET must be different values');
 }

@@ -9,7 +9,7 @@ import { initModal, toast } from './ui.js';
 
 const NAV = [
   { route: 'dashboard', label: 'Dashboard', ico: '📊', load: () => import('./views/dashboard.js') },
-  { route: 'orders', label: 'Orders', ico: '🧾', load: () => import('./views/orders.js') },
+  { route: 'orders', label: 'Orders', ico: '🧾', load: () => import('./views/orders.js?v=20261218-2') },
   { route: 'menu', label: 'Menu', ico: '🍽️', load: () => import('./views/menu.js') },
   { route: 'inventory', label: 'Inventory & purchasing', ico: '📦', load: () => import('./views/inventory.js') },
   { route: 'tables', label: 'Tables & QR', ico: '🔳', load: () => import('./views/tables.js') },

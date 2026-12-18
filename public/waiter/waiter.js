@@ -126,7 +126,7 @@ function renderSessions() {
   }
   for (const s of state.sessions) {
     const paid = s.paymentStatus === 'paid';
-    const due = (s.orders || []).filter((o) => o.paymentStatus !== 'paid' && o.status !== 'cancelled').length;
+    const due = (s.orders || []).filter((o) => o.paymentStatus === 'unpaid' && o.status !== 'cancelled').length;
     v.append(
       el(
         'div',
@@ -184,11 +184,13 @@ function renderBill() {
     total = 0;
   for (const o of s.orders || []) {
     if (o.status === 'cancelled') continue;
-    subtotal += o.subtotal || 0;
-    discount += o.discount || 0;
-    tax += o.tax || 0;
-    service += o.serviceCharge || 0;
-    total += o.total || 0;
+    if (o.paymentStatus !== 'refunded') {
+      subtotal += o.subtotal || 0;
+      discount += o.discount || 0;
+      tax += o.tax || 0;
+      service += o.serviceCharge || 0;
+      total += o.total || 0;
+    }
     body.append(
       el(
         'div',
@@ -197,7 +199,7 @@ function renderBill() {
           'div',
           { class: 'w-card-top' },
           el('span', { class: 'no', text: o.orderNumber }),
-          el('span', { class: `badge ${o.paymentStatus === 'paid' ? 'badge-paid' : 'badge-due'}`, text: o.paymentStatus === 'paid' ? 'Paid' : o.status }),
+          el('span', { class: `badge ${o.paymentStatus === 'paid' ? 'badge-paid' : o.paymentStatus === 'refunded' ? 'badge-refunded' : 'badge-due'}`, text: o.paymentStatus === 'refunded' ? 'Refunded' : o.paymentStatus === 'paid' ? 'Paid' : o.status }),
           el('span', { class: 'amt', text: money(o.total, state.currency) })
         ),
         orderItems(o)
@@ -237,7 +239,9 @@ function renderBill() {
       'div',
       { class: 'pay-row' },
       el('button', { class: 'btn btn-ghost', id: 'bill-print', text: 'Print bill' }),
-      el('button', { class: 'btn btn-dark', id: 'bill-close-session', text: 'Pay & close' })
+      paid
+        ? el('button', { class: 'btn btn-dark', id: 'bill-close-session', text: 'Close table' })
+        : el('span', { class: 'muted', text: 'Record payment before closing this table.' })
     )
   );
 }
@@ -359,7 +363,7 @@ $('#bill-foot').addEventListener('click', (e) => {
   if (e.target.id === 'bill-print') printBill();
   if (e.target.id === 'bill-close-session' && state.billSession) {
     const id = String(state.billSession.id);
-    paySession('cash').then(() => closeSession(id, true));
+    closeSession(id, false);
   }
 });
 

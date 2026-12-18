@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    name: Lint & test (Node 20)
+    name: Lint & test (Node 24)
     runs-on: ubuntu-latest
 
     env:
@@ -19,7 +19,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Start MongoDB replica set

@@ -329,11 +329,11 @@ test('integration: API contract end to end', async (t) => {
     const cancelled = await request(app).post(`/api/orders/${id}/cancel`)
       .set('Cookie', cookies.manager).send({ reason: 'Test cancellation' });
     assert.equal(cancelled.status, 200);
-    const afterRestore = await (await import('../../models/MenuItem.js')).MenuItem.findById(simpleItem._id).lean();
+    const afterRestore = await (await import('../../models/MenuItem.js')).MenuItem.findById(pausedItem._id).lean();
     assert.equal(afterRestore.isAvailable, false, 'restored stock must not clear a manual pause');
     assert.equal(afterRestore.isPaused, true);
 
-    const resumed = await request(app).patch(`/api/menu/items/${simpleItem._id}/availability`)
+    const resumed = await request(app).patch(`/api/menu/items/${pausedItem._id}/availability`)
       .set('Cookie', cookies.manager).send({ isAvailable: true });
     assert.equal(resumed.status, 200);
     assert.equal(resumed.body.data.isPaused, false);

@@ -9,6 +9,7 @@ router.use(requireAuth);
 
 const statusSchema = z.object({ status: z.enum(['accepted', 'preparing', 'ready', 'served', 'paid']), reason: z.string().max(300).optional() });
 const itemPreparationSchema = z.object({ status: z.enum(['preparing', 'paused', 'ready']) });
+const markReadySchema = z.object({ station: z.enum(['all', 'kitchen', 'bar', 'dessert']) });
 const cancelSchema = z.object({ reason: z.string().min(3).max(300) });
 const paySchema = z.object({ method: z.enum(['cash', 'card', 'momo']) });
 const refundSchema = z.object({ reason: z.string().min(3).max(300), idempotencyKey: z.string().min(12).max(100) });
@@ -20,6 +21,7 @@ router.get('/stats/live', orders.liveStats);
 router.get('/feedback', requireRole('manager'), orders.listFeedback);
 router.get('/:id', orders.getOrder);
 router.patch('/:id/status', validate(statusSchema), orders.patchStatus);
+router.post('/:id/mark-ready', requireRole('chef', 'manager'), validate(markReadySchema), orders.markReady);
 router.patch('/:id/priority', requireRole('manager'), validate(prioritySchema), orders.patchPriority);
 router.patch('/:id/items/:itemIndex/preparation', requireRole('chef', 'manager'), validate(itemPreparationSchema), orders.patchItemPreparation);
 router.patch('/:id', requireRole('manager'), validate(editSchema), orders.patchOrder);

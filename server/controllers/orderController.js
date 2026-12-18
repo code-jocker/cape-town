@@ -1,7 +1,7 @@
 import { Order, ACTIVE_STATUSES } from '../models/Order.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
-import { transitionOrder, payOrder, refundOrder, getStats, updateItemPreparation } from '../services/orderService.js';
+import { transitionOrder, payOrder, refundOrder, getStats, updateItemPreparation, markStationItemsReady } from '../services/orderService.js';
 import { audit } from '../models/AuditLog.js';
 
 const PAGE_MAX = 100;
@@ -68,6 +68,12 @@ export const patchItemPreparation = asyncWrap(async (req, res) => {
   }
   const order = await updateItemPreparation(req.params.id, itemIndex, req.body.status, req.staff);
   res.json({ ok: true, data: order });
+});
+
+/** PATCH /api/orders/:id/mark-ready — complete selected station items atomically. */
+export const markReady = asyncWrap(async (req, res) => {
+  const result = await markStationItemsReady(req.params.id, req.body.station, req.staff);
+  res.json({ ok: true, data: result });
 });
 
 /** PATCH /api/orders/:id/priority — manager-only kitchen priority control. */

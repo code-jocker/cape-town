@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { nanoid } from 'nanoid';
 import { TableSession } from '../models/TableSession.js';
 import { Order } from '../models/Order.js';
@@ -51,31 +52,49 @@ export async function refreshSessionTotals(sessionId, dbSession = null) {
 }
 
 export async function closeSession(sessionId, staff) {
-  const session = await TableSession.findOne({ _id: sessionId }).lean();
-  if (!session) throw new AppError('SESSION_NOT_FOUND', 'Session not found', 404);
-  if (session.status === 'closed') return session;
+  const tx = await mongoose.startSession();
+  let session;
+  let updated;
+  try {
+    await tx.withTransaction(async () => {
+      session = await TableSession.findById(sessionId).session(tx).lean();
+      if (!session) throw new AppError('SESSION_NOT_FOUND', 'Session not found', 404);
+      if (session.status === 'closed') {
+        updated = session;
+        return;
+      }
 
-  {
-    const unpaid = await Order.countDocuments({
-      session: sessionId,
-      status: { $nin: ['paid', 'cancelled'] }
+      const unpaid = await Order.countDocuments({
+        session: sessionId,
+        status: { $nin: ['paid', 'cancelled'] }
+      }).session(tx);
+      if (unpaid > 0) {
+        throw new AppError(
+          'SESSION_HAS_UNPAID',
+          'All orders must be paid (or cancelled) before closing the session',
+          409
+        );
+      }
+
+      updated = await TableSession.findOneAndUpdate(
+        { _id: sessionId, status: 'open' },
+        { $set: { status: 'closed', closedAt: new Date() } },
+        { new: true, session: tx }
+      ).lean();
+      if (!updated) {
+        throw new AppError('SESSION_ALREADY_UPDATED', 'The table session changed. Refresh and try again.', 409);
+      }
     });
-    if (unpaid > 0) {
-      throw new AppError(
-        'SESSION_HAS_UNPAID',
-        'All orders must be paid (or cancelled) before closing the session',
-        409
-      );
-    }
+  } finally {
+    await tx.endSession();
   }
 
-  const updated = await TableSession.findOneAndUpdate(
-    { _id: sessionId, status: 'open' },
-    { $set: { status: 'closed', closedAt: new Date() } },
-    { new: true }
-  ).lean();
-
-  emitSessionClosed({ sessionId: session.sessionId, tableId: String(session.table), by: staff?.name || 'system' });
+  if (session.status === 'closed') return updated;
+  emitSessionClosed({
+    sessionId: session.sessionId,
+    tableId: String(session.table),
+    by: staff?.name || 'system'
+  });
   return updated;
 }
 

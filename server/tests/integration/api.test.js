@@ -353,6 +353,21 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(unpaidSales.body.data.length, 0, 'unpaid orders must not be reported as revenue');
   });
 
+  await t.test('customer feedback is accepted only once under concurrent submissions', async () => {
+    const submit = (rating, comment) => request(app)
+      .post(`/api/public/orders/${orderId}/feedback`)
+      .set('x-table-token', tokenA)
+      .send({ sid: sessionIdA, rating, comment });
+    const results = await Promise.all([
+      submit(5, 'Excellent service'),
+      submit(4, 'Very good')
+    ]);
+    assert.equal(results.filter((result) => result.status === 200).length, 1);
+    assert.equal(results.filter((result) => result.status === 409).length, 1);
+    const order = await (await import('../../models/Order.js')).Order.findById(orderId).lean();
+    assert.ok([4, 5].includes(order.feedback.rating));
+  });
+
   await t.test('waiter records one payment; duplicate payment is rejected', async () => {
     const res = await request(app).post(`/api/orders/${orderId}/pay`).set('Cookie', cookies.waiter).send({ method: 'cash' });
     assert.equal(res.status, 200);

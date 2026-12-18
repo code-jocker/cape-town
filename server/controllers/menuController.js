@@ -59,7 +59,15 @@ export const deleteCategory = asyncWrap(async (req, res) => {
 
 /** POST /api/menu/items (manager) */
 export const createItem = asyncWrap(async (req, res) => {
-  const item = await MenuItem.create(req.body);
+  const requestedAvailable = req.body.isAvailable !== false;
+  const isPaused = !requestedAvailable;
+  const trackStock = Boolean(req.body.trackStock);
+  const stockQty = Number(req.body.stockQty || 0);
+  const item = await MenuItem.create({
+    ...req.body,
+    isPaused,
+    isAvailable: !isPaused && (!trackStock || stockQty > 0)
+  });
   if (item.trackStock && item.stockQty > 0) {
     try {
       await StockMovement.create({
@@ -84,7 +92,19 @@ export const createItem = asyncWrap(async (req, res) => {
 /** PATCH /api/menu/items/:id (manager) */
 export const updateItem = asyncWrap(async (req, res) => {
   const before = await MenuItem.findById(req.params.id).lean();
-  const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const changes = { ...req.body };
+  if (before) {
+    const legacyPause = before.isAvailable === false
+      && (!before.trackStock || Number(before.stockQty || 0) > 0);
+    const isPaused = Object.hasOwn(changes, 'isAvailable')
+      ? changes.isAvailable === false
+      : (before.isPaused ?? legacyPause);
+    const trackStock = changes.trackStock ?? before.trackStock;
+    const stockQty = changes.stockQty ?? before.stockQty;
+    changes.isPaused = isPaused;
+    changes.isAvailable = !isPaused && (!trackStock || Number(stockQty || 0) > 0);
+  }
+  const item = await MenuItem.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
   if (!item) throw new AppError('ITEM_NOT_FOUND', 'Menu item not found', 404);
   if (before && item.trackStock && Number(before.stockQty || 0) !== Number(item.stockQty || 0)) {
     try {

@@ -318,6 +318,44 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(allReady.body.data.status, 'ready', 'order becomes ready after every station item is ready');
   });
 
+  await t.test('restocking and cancellation never override a manual menu pause', async () => {
+    const pausedItem = await MenuItem.create({
+      name: { en: 'Manual pause test item' }, price: 1000,
+      category: simpleItem.category, station: 'kitchen', isAvailable: true,
+      trackStock: true, stockQty: 2
+    });
+    const created = await request(app).post('/api/public/orders').set('x-table-token', tokenB)
+      .send({ items: [{ menuItemId: String(pausedItem._id), quantity: 1 }], idempotencyKey: `itest-pause-${Date.now()}` });
+    assert.equal(created.status, 201);
+    const id = created.body.data.order.id;
+    const accepted = await request(app).patch(`/api/orders/${id}/status`)
+      .set('Cookie', cookies.chef).send({ status: 'accepted' });
+    assert.equal(accepted.status, 200);
+
+    const paused = await request(app).patch(`/api/menu/items/${pausedItem._id}/availability`)
+      .set('Cookie', cookies.manager).send({ isAvailable: false });
+    assert.equal(paused.status, 200);
+    assert.equal(paused.body.data.isPaused, true);
+    assert.equal(paused.body.data.isAvailable, false);
+
+    const cancelled = await request(app).post(`/api/orders/${id}/cancel`)
+      .set('Cookie', cookies.manager).send({ reason: 'Test cancellation' });
+    assert.equal(cancelled.status, 200);
+    const afterRestore = await (await import('../../models/MenuItem.js')).MenuItem.findById(pausedItem._id).lean();
+    assert.equal(afterRestore.isAvailable, false, 'restored stock must not clear a manual pause');
+    assert.equal(afterRestore.isPaused, true);
+
+    const resumed = await request(app).patch(`/api/menu/items/${pausedItem._id}/availability`)
+      .set('Cookie', cookies.manager).send({ isAvailable: true });
+    assert.equal(resumed.status, 200);
+    assert.equal(resumed.body.data.isPaused, false);
+    assert.equal(resumed.body.data.isAvailable, true);
+
+    // Keep this isolated fixture from changing stock-movement totals in later tests.
+    await StockMovement.deleteMany({ menuItem: pausedItem._id });
+    await MenuItem.deleteOne({ _id: pausedItem._id });
+  });
+
   await t.test('order missing a required option is rejected', async () => {
     const res = await request(app)
       .post('/api/public/orders')

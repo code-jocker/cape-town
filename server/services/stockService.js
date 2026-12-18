@@ -6,7 +6,6 @@ import { StockMovement } from '../models/StockMovement.js';
 import { invalidateMenuCache } from '../middleware/cache.js';
 import { emitMenuAvailability } from '../sockets/emitter.js';
 import { AppError } from '../utils/AppError.js';
-import { logger } from '../utils/logger.js';
 
 /**
  * Decrement stock and write its audit ledger in the same transaction.
@@ -87,17 +86,7 @@ export async function decrementStockForItems(items, context = {}) {
   }
 
   // Availability/cache events are published only after a locally-owned transaction commits.
-  if (ownsSession) for (const entry of changed) {
-    if (entry.afterQuantity <= 0) {
-      try {
-        await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: false } });
-      } catch (err) {
-        logger.warn({ err, itemId: String(entry.item.menuItem) }, 'Could not refresh menu availability after stock decrement');
-      }
-      invalidateMenuCache();
-      emitMenuAvailability({ itemId: String(entry.item.menuItem), isAvailable: false });
-    }
-  }
+  if (ownsSession) await publishStockAvailability(tracked);
 }
 
 /** Restore stock and record the reversal atomically after order cancellation. */
@@ -165,17 +154,7 @@ export async function restoreStockForItems(items, context = {}) {
     if (ownsSession) await tx.endSession();
   }
 
-  if (ownsSession) for (const entry of changed) {
-    if (entry.afterQuantity > 0) {
-      try {
-        await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: true } });
-      } catch (err) {
-        logger.warn({ err, itemId: String(entry.item.menuItem) }, 'Could not refresh menu availability after stock restoration');
-      }
-    }
-    invalidateMenuCache();
-    emitMenuAvailability({ itemId: String(entry.item.menuItem), isAvailable: entry.afterQuantity > 0 });
-  }
+  if (ownsSession) await publishStockAvailability(tracked);
 }
 
 /** Publish derived menu availability after an order stock transaction commits. */
@@ -185,10 +164,10 @@ export async function publishStockAvailability(items) {
     .map((item) => String(item.menuItem)))];
   if (!ids.length) return;
 
-  const rows = await MenuItem.find({ _id: { $in: ids } }).select('_id stockQty isAvailable').lean();
+  const rows = await MenuItem.find({ _id: { $in: ids } }).select('_id stockQty trackStock isPaused isAvailable').lean();
   let changed = false;
   for (const row of rows) {
-    const isAvailable = row.stockQty > 0;
+    const isAvailable = !row.isPaused && (!row.trackStock || row.stockQty > 0);
     if (row.isAvailable === isAvailable) continue;
     await MenuItem.updateOne({ _id: row._id }, { $set: { isAvailable } });
     emitMenuAvailability({ itemId: String(row._id), isAvailable });
@@ -201,11 +180,15 @@ export async function publishStockAvailability(items) {
 export async function setItemAvailability(itemId, isAvailable) {
   const item = await MenuItem.findByIdAndUpdate(
     itemId,
-    { $set: { isAvailable } },
+    { $set: { isPaused: !isAvailable } },
     { new: true }
   ).lean();
   if (!item) throw new AppError('ITEM_NOT_FOUND', 'Menu item not found', 404);
+
+  // Derive effective availability from both stock and the staff pause flag.
+  await publishStockAvailability([{ menuItem: item._id, trackStock: item.trackStock }]);
+  const updated = await MenuItem.findById(itemId).lean();
   invalidateMenuCache();
-  emitMenuAvailability({ itemId, isAvailable });
-  return item;
+  emitMenuAvailability({ itemId: String(itemId), isAvailable: updated.isAvailable });
+  return updated;
 }

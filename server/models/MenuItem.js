@@ -47,6 +47,8 @@ const menuItemSchema = new Schema(
     station: { type: String, enum: ['kitchen', 'bar', 'dessert'], default: 'kitchen' },
     options: { type: [optionSchema], default: [] },
     isAvailable: { type: Boolean, default: true },
+    // A manual pause must survive automatic stock availability recalculation.
+    isPaused: { type: Boolean, default: false },
     availableFrom: { type: String, default: '' },
     availableTo: { type: String, default: '' },
     prepTimeMinutes: { type: Number, default: 10, min: 0, max: 180 },

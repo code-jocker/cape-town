@@ -13,8 +13,23 @@ const send = (res, data, status = 200) => res.status(status).json({ ok: true, da
 const idOk = id => mongoose.isValidObjectId(id);
 export const listIngredients = asyncWrap(async (_req,res) => send(res, await Ingredient.find().sort({name:1}).lean()));
 export const createIngredient = asyncWrap(async (req,res) => {
-  const row = await Ingredient.create(req.body);
-  if (row.currentStock > 0) await IngredientMovement.create({ ingredient:row._id,type:'opening',quantity:row.currentStock,beforeQuantity:0,afterQuantity:row.currentStock,unitCost:row.averageUnitCost,reason:'Opening balance',performedBy:req.staff.id });
+  const tx = await mongoose.startSession();
+  let row;
+  try {
+    await tx.withTransaction(async () => {
+      const created = await Ingredient.create([req.body], { session: tx });
+      row = created[0];
+      if (row.currentStock > 0) {
+        await IngredientMovement.create([{
+          ingredient: row._id, type: 'opening', quantity: row.currentStock,
+          beforeQuantity: 0, afterQuantity: row.currentStock,
+          unitCost: row.averageUnitCost, reason: 'Opening balance', performedBy: req.staff.id
+        }], { session: tx });
+      }
+    });
+  } finally {
+    await tx.endSession();
+  }
   await audit(req.staff,'ingredient.create','Ingredient',row._id,null,req.body);
   send(res,row,201);
 });
@@ -139,6 +154,7 @@ export const recipeList = asyncWrap(async (_req,res) => send(res,await MenuItem.
 export const stocktake = asyncWrap(async (req,res) => {
  const tx=await mongoose.startSession(); const output=[];
  try { await tx.withTransaction(async()=>{
+  output.length = 0; // withTransaction may retry its callback after transient errors.
   for(const entry of req.body.entries){
    const row=await Ingredient.findById(entry.ingredient).session(tx);
    if(!row) throw new AppError('INGREDIENT_NOT_FOUND','Ingredient not found',404);

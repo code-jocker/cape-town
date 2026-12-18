@@ -43,7 +43,9 @@ export const updateStaff = asyncWrap(async (req, res) => {
   }
 
   const update = { $set: changes };
-  if ('role' in changes || 'isActive' in changes) update.$inc = { tokenVersion: 1 };
+  const revokeSessions = ('role' in changes && changes.role !== before.role)
+    || ('isActive' in changes && changes.isActive !== before.isActive);
+  if (revokeSessions) update.$inc = { tokenVersion: 1 };
   const user = await User.findByIdAndUpdate(req.params.id, update, { new: true })
     .select(PUBLIC_FIELDS)
     .lean();

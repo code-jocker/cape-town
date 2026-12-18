@@ -523,6 +523,18 @@ test('integration: API contract end to end', async (t) => {
   });
 
 
+  await t.test('staff role changes revoke existing sessions', async () => {
+    const list = await request(app).get('/api/staff').set('Cookie', cookies.manager);
+    assert.equal(list.status, 200);
+    const waiter = list.body.data.find((user) => user.username === 'waiter');
+    assert.ok(waiter);
+    const updated = await request(app).patch(`/api/staff/${waiter._id}`)
+      .set('Cookie', cookies.manager).send({ role: 'chef' });
+    assert.equal(updated.status, 200);
+    const stale = await request(app).get('/api/auth/me').set('Cookie', cookies.waiter);
+    assert.equal(stale.status, 401);
+  });
+
   await t.test('logout revokes the server-side staff session', async () => {
     const logout = await request(app).post('/api/auth/logout').set('Cookie', cookies.manager);
     assert.equal(logout.status, 200);

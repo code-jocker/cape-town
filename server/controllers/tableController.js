@@ -1,21 +1,42 @@
 import { Table } from '../models/Table.js';
-import { signTableToken } from '../utils/token.js';
+import { signTableToken, verifyTableToken } from '../utils/token.js';
 import { qrPng, qrSheetPdf, tableUrl } from '../services/qrService.js';
 import { audit } from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
 
-/** GET /api/tables — includes an authenticated inline QR preview.
- * Returning a data URL avoids cross-site <img> requests, which can lose the
- * manager's httpOnly session cookie in browsers that restrict third-party cookies.
+/** GET /api/tables — includes authenticated QR previews.
+ * Repair active QR tokens that expired or were signed with an old/misconfigured
+ * TABLE_TOKEN_SECRET. This is manager-only, and rotation invalidates old prints.
  */
 export const listTables = asyncWrap(async (req, res) => {
-  const tables = await Table.find().sort({ number: 1 }).lean();
-  const data = await Promise.all(tables.map(async (t) => {
-    const png = await qrPng(t.qrToken, 640);
+  const tables = await Table.find().sort({ number: 1 });
+  const data = await Promise.all(tables.map(async (table) => {
+    if (table.isActive) {
+      let tokenIsCurrent = false;
+      try {
+        const payload = verifyTableToken(table.qrToken);
+        tokenIsCurrent = payload.table === String(table._id) && payload.v === table.tokenVersion;
+      } catch {
+        // Expired or signed with an older secret: replace it below.
+      }
+
+      if (!tokenIsCurrent) {
+        const previousVersion = table.tokenVersion || 0;
+        table.tokenVersion = previousVersion + 1;
+        table.qrToken = signTableToken(table._id, table.tokenVersion);
+        await table.save();
+        await audit(req.staff, 'table.repair_token', 'Table', table._id, { tokenVersion: previousVersion }, {
+          tokenVersion: table.tokenVersion,
+          reason: 'expired_or_invalid_signature'
+        });
+      }
+    }
+
+    const png = await qrPng(table.qrToken, 640);
     return {
-      ...t,
-      url: tableUrl(t.qrToken),
+      ...table.toObject(),
+      url: tableUrl(table.qrToken),
       qrDataUrl: `data:image/png;base64,${png.toString('base64')}`
     };
   }));

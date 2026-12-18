@@ -12,12 +12,12 @@ export class ApiError extends Error {
   }
 }
 
-export const API_BASE_URL = (window.CAPE_TOWN_API_URL || 'https://cape-town-backend.onrender.com').replace(/\\/$/, '');
+export const API_BASE_URL = (window.CAPE_TOWN_API_URL || 'https://cape-town-backend.onrender.com').replace(/\/$/, '');
 
 export function apiUrl(path) {
   if (!path) return API_BASE_URL;
-  if (/^https?:\\/\\//i.test(path)) {
-    if (/^https:\\/\\/res\\.cloudinary\\.com\\//i.test(path) && /\\/image\\/upload\\//.test(path) && !/\\/image\\/upload\\/[^/]*,/.test(path)) return path.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_640,c_limit/');
+  if (/^https?:\/\//i.test(path)) {
+    if (/^https:\/\/res\.cloudinary\.com\//i.test(path) && /\/image\/upload\//.test(path) && !/\/image\/upload\/[^/]*,/.test(path)) return path.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_640,c_limit/');
     return path;
   }
   return API_BASE_URL + (path.startsWith('/') ? path : '/' + path);
@@ -25,10 +25,10 @@ export function apiUrl(path) {
 
 export function assetUrl(path) {
   if (!path) return '';
-  if (/^https?:\\/\\//i.test(path)) return path;
-  let normalized = String(path).trim().replace(/\\\\/g, '/').replace(/^\\.\\//, '');
-  normalized = normalized.replace(/^public\\/uploads\\//, 'uploads/');
-  normalized = normalized.replace(/^\\/+public\\/uploads\\//, 'uploads/');
+  if (/^https?:\/\//i.test(path)) return path;
+  let normalized = String(path).trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  normalized = normalized.replace(/^public\/uploads\//, 'uploads/');
+  normalized = normalized.replace(/^\/+public\/uploads\//, 'uploads/');
   if (normalized.startsWith('uploads/')) return apiUrl('/' + normalized);
   if (normalized.startsWith('/uploads/')) return apiUrl(normalized);
   return normalized.startsWith('/') ? normalized : '/' + normalized;

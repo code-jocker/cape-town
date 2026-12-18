@@ -22,7 +22,7 @@ async function staffFromHandshake(handshake) {
   try {
     const payload = jwt.verify(token, config.jwtSecret);
     const user = await User.findById(payload.sub).lean();
-    if (!user || !user.isActive) return null;
+    if (!user || !user.isActive || (payload.ver ?? 0) !== (user.tokenVersion || 0)) return null;
     return { id: user._id, name: user.name, role: user.role };
   } catch {
     return null;

@@ -434,6 +434,27 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(finalMovements.length, 5);
   });
 
+  await t.test('manager can record an idempotent full refund', async () => {
+    const key = `itest-refund-${Date.now()}`;
+    const refund = await request(app).post(`/api/orders/${orderId}/refund`)
+      .set('Cookie', cookies.manager)
+      .send({ reason: 'Customer dispute resolved', idempotencyKey: key });
+    assert.equal(refund.status, 200);
+    assert.equal(refund.body.data.refunded, true);
+    assert.equal(refund.body.data.amount, 8000);
+
+    const duplicate = await request(app).post(`/api/orders/${orderId}/refund`)
+      .set('Cookie', cookies.manager)
+      .send({ reason: 'Customer dispute resolved', idempotencyKey: key });
+    assert.equal(duplicate.status, 200);
+    assert.equal(duplicate.body.data.duplicate, true);
+
+    const secondRefund = await request(app).post(`/api/orders/${orderId}/refund`)
+      .set('Cookie', cookies.manager)
+      .send({ reason: 'Duplicate attempt', idempotencyKey: `${key}-second` });
+    assert.equal(secondRefund.status, 409);
+  });
+
   await t.test('another table cannot read this order or bill (session isolation)', async () => {
     const bill = await request(app).get(`/api/public/bill/${sessionIdA}`).set('x-table-token', tokenB);
     assert.equal(bill.status, 404);

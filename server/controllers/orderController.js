@@ -1,7 +1,7 @@
 import { Order, ACTIVE_STATUSES } from '../models/Order.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
-import { transitionOrder, payOrder, getStats, updateItemPreparation } from '../services/orderService.js';
+import { transitionOrder, payOrder, refundOrder, getStats, updateItemPreparation } from '../services/orderService.js';
 import { audit } from '../models/AuditLog.js';
 
 const PAGE_MAX = 100;
@@ -105,6 +105,12 @@ export const cancelOrder = asyncWrap(async (req, res) => {
 export const pay = asyncWrap(async (req, res) => {
   const order = await payOrder(req.params.id, req.body.method, req.staff);
   res.json({ ok: true, data: order });
+});
+
+/** POST /api/orders/:id/refund — manager-only full refund. */
+export const refund = asyncWrap(async (req, res) => {
+  const result = await refundOrder(req.params.id, req.body.reason, req.body.idempotencyKey, req.staff);
+  res.json({ ok: true, data: result });
 });
 
 /** GET /api/orders/stats/live — overview snapshot (manager). */

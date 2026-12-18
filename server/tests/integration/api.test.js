@@ -204,6 +204,10 @@ test('integration: API contract end to end', async (t) => {
     assert.ok(expired, 'logout must send an expired ep_token cookie');
     assert.match(expired, /Max-Age=0/i);
     assert.match(expired, /Path=\//i);
+    // Logout now revokes the server token too; obtain a fresh session for later tests.
+    const relogin = await login('manager', 'Paradize2026');
+    assert.equal(relogin.status, 200);
+    cookies.manager = relogin.cookie;
   });
 
   await t.test('tables are manager-only (RBAC)', async () => {
@@ -516,5 +520,13 @@ test('integration: API contract end to end', async (t) => {
     const png = await request(app).get(`/api/tables/${id}/qr.png`).set('Cookie', cookies.manager);
     assert.equal(png.status, 200);
     assert.match(png.headers['content-type'], /image\/png/);
+  });
+
+
+  await t.test('logout revokes the server-side staff session', async () => {
+    const logout = await request(app).post('/api/auth/logout').set('Cookie', cookies.manager);
+    assert.equal(logout.status, 200);
+    const me = await request(app).get('/api/auth/me').set('Cookie', cookies.manager);
+    assert.equal(me.status, 401);
   });
 });

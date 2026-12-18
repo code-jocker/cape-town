@@ -139,29 +139,61 @@ export async function createOrder({ table, payload }) {
   };
 
   let order;
+  const tx = await mongoose.startSession();
   try {
-    order = (await Order.create(doc)).toObject();
+    await tx.withTransaction(async () => {
+      // Reserve a promo use atomically inside the same transaction as the order.
+      // This prevents concurrent checkouts from exceeding maxUses.
+      if (promo) {
+        const now = new Date();
+        const reservedPromo = await Promo.findOneAndUpdate(
+          {
+            _id: promo._id,
+            isActive: true,
+            $and: [
+              { $or: [{ maxUses: 0 }, { used: { $lt: promo.maxUses } }] },
+              { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+              { $or: [{ validTo: null }, { validTo: { $gte: now } }] }
+            ]
+          },
+          { $inc: { used: 1 } },
+          { new: true, session: tx }
+        ).lean();
+        if (!reservedPromo) {
+          throw new AppError('PROMO_EXHAUSTED', 'This promo code is no longer available', 409);
+        }
+      }
+
+      const created = await Order.create([doc], { session: tx });
+      order = created[0].toObject();
+
+      const { TableSession } = await import('../models/TableSession.js');
+      const sessionUpdate = await TableSession.updateOne(
+        { _id: session._id, status: 'open' },
+        { $addToSet: { orders: order._id }, $set: { lastActivityAt: new Date() } },
+        { session: tx }
+      );
+      if (sessionUpdate.matchedCount !== 1) {
+        throw new AppError('SESSION_CLOSED', 'The table session is no longer open. Please retry your order.', 409);
+      }
+      await refreshSessionTotals(session._id, tx);
+    });
   } catch (err) {
-    if (err.code === 11000 && err.keyPattern?.idempotencyKey) {
+    if (err.code === 11000 && doc.idempotencyKey) {
       const existing = await Order.findOne({ idempotencyKey: doc.idempotencyKey }).lean();
       if (existing && String(existing.table) === String(table._id)) {
-        return { order: existing, duplicate: true, sessionId: session.sessionId };
+        const { TableSession } = await import('../models/TableSession.js');
+        const existingSession = await TableSession.findById(existing.session).select('sessionId').lean();
+        return { order: existing, duplicate: true, sessionId: existingSession?.sessionId || null };
       }
-      if (existing) throw new AppError('IDEMPOTENCY_KEY_CONFLICT', 'This request key has already been used by another table', 409);
+      if (existing) {
+        throw new AppError('IDEMPOTENCY_KEY_CONFLICT', 'This request key has already been used by another table', 409);
+      }
     }
     throw err;
+  } finally {
+    await tx.endSession();
   }
-
-  if (promo) {
-    await Promo.updateOne({ _id: promo._id }, { $inc: { used: 1 } });
-  }
-
-  const { TableSession } = await import('../models/TableSession.js');
-  await TableSession.updateOne(
-    { _id: session._id },
-    { $push: { orders: order._id }, $set: { lastActivityAt: new Date() } }
-  );
-  await refreshSessionTotals(session._id);
 
   const compactItems = order.items.map((i) => ({
     n: i.nameSnapshot.en,

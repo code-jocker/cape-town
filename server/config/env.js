@@ -69,7 +69,7 @@ if (config.isProd) {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32 || !process.env.TABLE_TOKEN_SECRET || process.env.TABLE_TOKEN_SECRET.length < 32) {
     throw new Error('Production JWT_SECRET and TABLE_TOKEN_SECRET must each be at least 32 characters');
   }
-  if (!/^https:\\/\\//i.test(config.frontendUrl)) throw new Error('A public HTTPS FRONTEND_URL is required in production');
+  if (!/^https:\/\//i.test(config.frontendUrl)) throw new Error('A public HTTPS FRONTEND_URL is required in production');
   if (config.corsOrigin.includes('*') || !process.env.CORS_ORIGIN) throw new Error('A comma-separated explicit CORS_ORIGIN allowlist is required in production');
   if (process.env.JWT_SECRET === process.env.TABLE_TOKEN_SECRET) throw new Error('JWT_SECRET and TABLE_TOKEN_SECRET must be different values');
 }

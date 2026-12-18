@@ -184,10 +184,11 @@ function renderBill() {
     total = 0;
   for (const o of s.orders || []) {
     if (o.status === 'cancelled') continue;
-    subtotal += o.subtotal || 0;
-    discount += o.discount || 0;
-    tax += o.tax || 0;
-    service += o.serviceCharge || 0;
+    if (o.paymentStatus !== 'refunded') {
+      subtotal += o.subtotal || 0;
+      discount += o.discount || 0;
+      tax += o.tax || 0;
+      service += o.serviceCharge || 0;
       total += o.total || 0;
     }
     body.append(

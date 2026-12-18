@@ -30,23 +30,40 @@ form.addEventListener('submit', async (e) => {
   const username = $('#username').value.trim();
   const password = $('#password').value;
   if (!username || !password) {
-    errBox.textContent = 'Enter your username and password.';
+    errBox.textContent = 'Enter your username or email and password.';
     errBox.hidden = false;
     return;
   }
+
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   btn.textContent = 'Signing in…';
+
   try {
     const me = await api('/api/auth/login', { method: 'POST', body: { username, password } });
     goTo(me.role);
   } catch (err) {
+    if (err instanceof ApiError) {
+      if (err.code === 'ACCOUNT_LOCKED' || err.code === 'RATE_LIMITED') {
+        errBox.textContent = err.message;
+      } else if (err.code === 'ACCOUNT_DISABLED') {
+        errBox.textContent = err.message;
+      } else if (err.code === 'BAD_CREDENTIALS') {
+        errBox.textContent = 'Username/email or password is incorrect. Check your details and try again.';
+      } else if (err.status >= 500) {
+        errBox.textContent = 'The sign-in service is temporarily unavailable. Please try again shortly.';
+      } else {
+        errBox.textContent = err.message || 'Unable to sign in. Please try again.';
+      }
+    } else {
+      console.error('Staff sign-in failed:', err);
+      errBox.textContent = 'Cannot connect to the sign-in service. Check your internet connection and try again.';
+    }
+    errBox.hidden = false;
+    $('#password').select();
+  } finally {
     btn.disabled = false;
     btn.removeAttribute('aria-busy');
     btn.textContent = 'Sign in';
-    if (err instanceof ApiError && err.code === 'ACCOUNT_LOCKED') errBox.textContent = err.message;
-    else errBox.textContent = 'Wrong username or password.';
-    errBox.hidden = false;
-    $('#password').select();
   }
 });

@@ -394,6 +394,7 @@ export async function markStationItemsReady(orderId, station, staff) {
   let changedCount = 0;
   try {
     await tx.withTransaction(async () => {
+      changedCount = 0; // withTransaction may retry the callback.
       const order = await Order.findById(orderId).session(tx);
       if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
       if (order.status === 'ready') {

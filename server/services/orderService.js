@@ -687,18 +687,32 @@ export async function refundOrder(orderId, reason, idempotencyKey, staff) {
 
 /** Customer feedback (once per order, only after served). */
 export async function addFeedback(orderId, rating, comment) {
-  const order = await Order.findById(orderId).select('status feedback').lean();
-  if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
-  if (!['served', 'paid'].includes(order.status)) {
+  const updated = await Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: { $in: ['served', 'paid'] },
+      $or: [{ 'feedback.rating': null }, { 'feedback.rating': { $exists: false } }]
+    },
+    {
+      $set: {
+        feedback: {
+          rating,
+          comment: (comment || '').slice(0, 500),
+          createdAt: new Date()
+        }
+      }
+    },
+    { new: true, projection: { _id: 1 } }
+  ).lean();
+
+  if (updated) return { ok: true };
+
+  const current = await Order.findById(orderId).select('status feedback.rating').lean();
+  if (!current) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+  if (!['served', 'paid'].includes(current.status)) {
     throw new AppError('TOO_EARLY', 'Feedback opens after the order is served', 409);
   }
-  if (order.feedback?.rating) throw new AppError('FEEDBACK_EXISTS', 'Feedback already submitted', 409);
-
-  await Order.updateOne(
-    { _id: orderId },
-    { $set: { feedback: { rating, comment: (comment || '').slice(0, 500), createdAt: new Date() } } }
-  );
-  return { ok: true };
+  throw new AppError('FEEDBACK_EXISTS', 'Feedback already submitted', 409);
 }
 
 /** Live stats snapshot (manager overview + throttled socket updates). */

@@ -63,10 +63,14 @@ export const logout = asyncWrap(async (req, res) => {
   if (token) {
     try {
       const payload = jwt.verify(token, config.jwtSecret);
-      await User.updateOne(
-        { _id: payload.sub, tokenVersion: payload.ver ?? 0 },
-        { $inc: { tokenVersion: 1 } }
-      );
+      const version = payload.ver ?? 0;
+      const filter = {
+        _id: payload.sub,
+        ...(version === 0
+          ? { $or: [{ tokenVersion: 0 }, { tokenVersion: { $exists: false } }] }
+          : { tokenVersion: version })
+      };
+      await User.updateOne(filter, { $inc: { tokenVersion: 1 } });
     } catch {
       // The cookie is still cleared below even when it is already invalid.
     }

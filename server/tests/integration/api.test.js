@@ -185,7 +185,7 @@ test('integration: API contract end to end', async (t) => {
         { ingredient: ingredient._id, quantity: 1, unitCost: 1000 },
         { ingredient: ingredient._id, quantity: 2, unitCost: 1200 }
       ] });
-    assert.equal(duplicateLines.status, 400, 'duplicate ingredient lines must be rejected');
+    assert.equal(duplicateLines.status, 422, 'duplicate ingredient lines must be rejected by request validation');
     const po = await request(app).post('/api/inventory/purchases').set('Cookie', cookies.manager)
       .send({ supplier: supplier.body.data._id, lines: [{ ingredient: ingredient._id, quantity: 3, unitCost: 1200 }] });
     assert.equal(po.status, 201);

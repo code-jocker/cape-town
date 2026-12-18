@@ -219,72 +219,73 @@ export async function createOrder({ table, payload }) {
  * double-process the same order.
  */
 export async function transitionOrder(orderId, nextStatus, staff, cancelReason = '') {
-  const order = await Order.findById(orderId).lean();
-  if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
-
-  const current = order.status;
-  if (nextStatus === 'paid') {
-    throw new AppError('PAYMENT_REQUIRED', 'Orders can only be marked paid through the payment service', 409);
-  }
-  if (current === nextStatus) return order; // idempotent repeat
-
-  if (nextStatus === 'ready' && !order.items.every((item) => item.prepStatus === 'ready')) {
-    throw new AppError('ITEMS_NOT_READY', 'Every kitchen, bar and dessert item must be marked ready before the order can be completed', 409);
-  }
-
-  if (!TRANSITIONS[current]?.includes(nextStatus)) {
-    throw new AppError('INVALID_TRANSITION', `Cannot move an order from “${current}” to “${nextStatus}”`, 409);
-  }
-  if (!TRANSITION_ROLES[nextStatus]?.includes(staff.role)) {
-    throw new AppError('FORBIDDEN', `Role “${staff.role}” cannot set status “${nextStatus}”`, 403);
-  }
-  if (nextStatus === 'cancelled' && !String(cancelReason || '').trim()) {
-    throw new AppError('CANCEL_REASON_REQUIRED', 'A reason is required to cancel an order', 422);
-  }
-
-  // Atomic CAS: only the first transition wins.
-  const updated = await Order.findOneAndUpdate(
-    { _id: orderId, status: current },
-    {
-      $set: {
-        status: nextStatus,
-        ...(nextStatus === 'cancelled' ? { cancelReason: cancelReason.trim() } : {}),
-      },
-      $push: {
-        statusHistory: {
-          status: nextStatus,
-          at: new Date(),
-          by: staff.name,
-          byRole: staff.role
-        }
-      }
-    },
-    { new: true }
-  ).lean();
-
-  if (!updated) {
-    throw new AppError('ORDER_ALREADY_UPDATED', 'The order was just updated by someone else — refresh', 409);
-  }
-
+  const tx = await mongoose.startSession();
+  let updated;
+  let current;
   try {
-    if (nextStatus === 'accepted') {
-      await decrementStockForItems(updated.items, { orderId: updated._id, staffId: staff.id });
-    }
-    if (nextStatus === 'cancelled' && ['accepted', 'preparing'].includes(current)) {
-      await restoreStockForItems(updated.items, { orderId: updated._id, staffId: staff.id, reason: cancelReason.trim() });
-    }
-  } catch (err) {
-    // Stock failure on accept: revert the CAS so the order stays actionable.
-    await Order.updateOne(
-      { _id: orderId, status: nextStatus },
-      { $set: { status: current }, $pull: { statusHistory: { status: nextStatus } } }
-    );
-    throw err;
+    await tx.withTransaction(async () => {
+      const order = await Order.findById(orderId).session(tx).lean();
+      if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+
+      current = order.status;
+      if (nextStatus === 'paid') {
+        throw new AppError('PAYMENT_REQUIRED', 'Orders can only be marked paid through the payment service', 409);
+      }
+      if (current === nextStatus) {
+        updated = order;
+        return;
+      }
+      if (nextStatus === 'ready' && !order.items.every((item) => item.prepStatus === 'ready')) {
+        throw new AppError('ITEMS_NOT_READY', 'Every kitchen, bar and dessert item must be marked ready before the order can be completed', 409);
+      }
+      if (!TRANSITIONS[current]?.includes(nextStatus)) {
+        throw new AppError('INVALID_TRANSITION', `Cannot move an order from “${current}” to “${nextStatus}”`, 409);
+      }
+      if (!TRANSITION_ROLES[nextStatus]?.includes(staff.role)) {
+        throw new AppError('FORBIDDEN', `Role “${staff.role}” cannot set status “${nextStatus}”`, 403);
+      }
+      if (nextStatus === 'cancelled' && !String(cancelReason || '').trim()) {
+        throw new AppError('CANCEL_REASON_REQUIRED', 'A reason is required to cancel an order', 422);
+      }
+
+      updated = await Order.findOneAndUpdate(
+        { _id: orderId, status: current },
+        {
+          $set: {
+            status: nextStatus,
+            ...(nextStatus === 'cancelled' ? { cancelReason: cancelReason.trim() } : {})
+          },
+          $push: {
+            statusHistory: {
+              status: nextStatus,
+              at: new Date(),
+              by: staff.name,
+              byRole: staff.role
+            }
+          }
+        },
+        { new: true, session: tx }
+      ).lean();
+
+      if (!updated) {
+        throw new AppError('ORDER_ALREADY_UPDATED', 'The order was just updated by someone else — refresh', 409);
+      }
+
+      if (nextStatus === 'accepted') {
+        await decrementStockForItems(updated.items, { orderId: updated._id, staffId: staff.id, dbSession: tx });
+      }
+      if (nextStatus === 'cancelled' && ['accepted', 'preparing'].includes(current)) {
+        await restoreStockForItems(updated.items, {
+          orderId: updated._id, staffId: staff.id, reason: cancelReason.trim(), dbSession: tx
+        });
+      }
+      if (nextStatus === 'cancelled') await refreshSessionTotals(updated.session, tx);
+    });
+  } finally {
+    await tx.endSession();
   }
 
-  if (nextStatus === 'cancelled') {
-    await refreshSessionTotals(updated.session);
-  }
+  if (current === nextStatus) return updated;
 
   const compact = {
     id: String(updated._id),
@@ -300,7 +301,6 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   }
   await audit(staff, `order.${nextStatus}`, 'Order', updated._id, { status: current }, { status: nextStatus, reason: cancelReason });
   emitStats(await getStats());
-
   return updated;
 }
 
@@ -611,6 +611,7 @@ export async function refundOrder(orderId, reason, idempotencyKey, staff) {
   emitStats(await getStats());
   return { refunded: true, duplicate: false, amount: refundAmount, order: updatedOrder };
 }
+
 
 /** Customer feedback (once per order, only after served). */
 export async function addFeedback(orderId, rating, comment) {

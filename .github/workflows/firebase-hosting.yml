@@ -1,14 +1,8 @@
 name: Firebase Hosting
 
+# Hosting deploys are intentionally manual so frontend work can be reviewed
+# and tested as one release before the owner publishes it.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "public/**"
-      - "firebase.json"
-      - ".firebaserc"
-      - ".github/workflows/firebase-hosting.yml"
   workflow_dispatch:
 
 permissions:

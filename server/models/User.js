@@ -17,4 +17,7 @@ const userSchema = new Schema(
   { timestamps: true }
 );
 
+// Login searches by either username or email; keep both lookup paths indexed.
+userSchema.index({ email: 1 }, { sparse: true });
+
 export const User = mongoose.model('User', userSchema);

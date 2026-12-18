@@ -1,5 +1,5 @@
 import { $ } from './shared/dom.js';
-import { api, ApiError } from './shared/api.js';
+import { api, apiRetryable, warmApi, ApiError } from './shared/api.js';
 import { homeFor } from './shared/auth.js';
 
 const form = $('#login-form');
@@ -14,11 +14,15 @@ function goTo(role) {
   else location.href = homeFor(role);
 }
 
+// Render free instances may sleep after inactivity. Start waking the API as
+// soon as this page opens, while the staff member enters their credentials.
+void warmApi();
+
 if (params.get('loggedOut') !== '1') {
-  api('/api/auth/me')
+  api('/api/auth/me', { timeout: 90000 })
     .then((me) => goTo(me.role))
     .catch(() => {
-      /* not logged in — show the form */
+      /* not logged in or API is still waking — keep the login form available */
     });
 }
 
@@ -38,7 +42,9 @@ form.addEventListener('submit', async (e) => {
   btn.textContent = 'Connecting…';
 
   try {
-    const me = await api('/api/auth/login', { method: 'POST', body: { username, password }, timeout: 25000 });
+    const me = await apiRetryable('/api/auth/login', {
+      method: 'POST', body: { username, password }, timeout: 90000
+    });
     goTo(me.role);
   } catch (err) {
     if (err instanceof ApiError) {
@@ -47,7 +53,7 @@ form.addEventListener('submit', async (e) => {
       } else if (err.code === 'BAD_CREDENTIALS') {
         errBox.textContent = 'Username/email or password is incorrect. Check your details and try again.';
       } else if (err.code === 'REQUEST_TIMEOUT') {
-        errBox.textContent = 'The sign-in server did not respond in time. Wait a moment and try again.';
+        errBox.textContent = 'The sign-in service is still waking up or is temporarily unavailable. Please wait a moment and try again.';
       } else if (err.code === 'NETWORK_ERROR') {
         errBox.textContent = 'Unable to reach the sign-in server. Check your internet connection or try again in a moment.';
       } else if (err.status >= 500) {

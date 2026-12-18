@@ -24,6 +24,9 @@ export const requireAuth = asyncWrap(async (req, _res, next) => {
 
   const user = await User.findById(payload.sub).lean();
   if (!user || !user.isActive) throw new AppError('ACCOUNT_DISABLED', 'Account is disabled', 401);
+  if ((payload.ver ?? 0) !== (user.tokenVersion || 0)) {
+    throw new AppError('SESSION_REVOKED', 'Your session has been revoked. Please log in again.', 401);
+  }
 
   req.staff = { id: user._id, name: user.name, role: user.role };
   next();

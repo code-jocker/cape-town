@@ -13,10 +13,13 @@ const MAX_FAILED = 5;
 const MAX_AGE_MS = 7 * 24 * 3600_000;
 
 export const login = asyncWrap(async (req, res) => {
-  const { username, password } = req.body;
+  // Accept either the staff username or the email address on the account.
+  const identifier = String(req.body.username || '').trim().toLowerCase();
+  const { password } = req.body;
 
-  const user = await User.findOne({ username: String(username).toLowerCase() }).select('+failedLogins +lockUntil +passwordHash');
-  const valid = user && (await bcrypt.compare(password, user.passwordHash));
+  const user = await User.findOne({
+    $or: [{ username: identifier }, { email: identifier }]
+  }).select('+failedLogins +lockUntil +passwordHash');
 
   if (!user) throw new AppError('BAD_CREDENTIALS', 'Wrong username or password', 401);
 
@@ -24,6 +27,7 @@ export const login = asyncWrap(async (req, res) => {
     throw new AppError('ACCOUNT_LOCKED', `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes`, 429);
   }
 
+  const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) {
     const failed = (user.failedLogins || 0) + 1;
     await User.updateOne(
@@ -35,11 +39,11 @@ export const login = asyncWrap(async (req, res) => {
         }
       }
     );
-    logger.warn({ username, failed }, 'auth.failed');
+    logger.warn({ userId: String(user._id), failed }, 'auth.failed');
     throw new AppError('BAD_CREDENTIALS', 'Wrong username or password', 401);
   }
 
-  if (!user.isActive) throw new AppError('ACCOUNT_DISABLED', 'This account has been disabled', 403);
+  if (!user.isActive) throw new AppError('ACCOUNT_DISABLED', 'This account has been disabled. Contact your restaurant manager.', 403);
 
   await User.updateOne({ _id: user._id }, { $set: { failedLogins: 0, lockUntil: null, lastLogin: new Date() } });
 

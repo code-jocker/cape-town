@@ -4,7 +4,7 @@ import { config } from '../config/env.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncWrap } from '../utils/asyncWrap.js';
-import { authCookieOptions, AUTH_COOKIE } from '../utils/cookies.js';
+import { authCookieOptions, AUTH_COOKIE, parseCookies } from '../utils/cookies.js';
 import { logger } from '../utils/logger.js';
 import { audit } from '../models/AuditLog.js';
 
@@ -47,7 +47,7 @@ export const login = asyncWrap(async (req, res) => {
 
   await User.updateOne({ _id: user._id }, { $set: { failedLogins: 0, lockUntil: null, lastLogin: new Date() } });
 
-  const token = jwt.sign({ sub: String(user._id), role: user.role }, config.jwtSecret, {
+  const token = jwt.sign({ sub: String(user._id), role: user.role, ver: user.tokenVersion || 0 }, config.jwtSecret, {
     expiresIn: config.jwtExpires
   });
   res.cookie(AUTH_COOKIE, token, authCookieOptions(config.isProd, MAX_AGE_MS));
@@ -56,9 +56,21 @@ export const login = asyncWrap(async (req, res) => {
   res.json({ ok: true, data: { id: user._id, name: user.name, role: user.role, username: user.username } });
 });
 
-export const logout = asyncWrap(async (_req, res) => {
-  // Expire the cookie with the same attributes used when it was issued.
-  // This is important for the cross-site Firebase -> Render production flow.
+export const logout = asyncWrap(async (req, res) => {
+  // Revoke this token server-side as well as clearing the browser cookie.
+  // Keep logout idempotent and allow expired/invalid cookies to be cleared.
+  const token = parseCookies(req.headers.cookie)[AUTH_COOKIE];
+  if (token) {
+    try {
+      const payload = jwt.verify(token, config.jwtSecret);
+      await User.updateOne(
+        { _id: payload.sub, tokenVersion: payload.ver ?? 0 },
+        { $inc: { tokenVersion: 1 } }
+      );
+    } catch {
+      // The cookie is still cleared below even when it is already invalid.
+    }
+  }
   res.clearCookie(AUTH_COOKIE, authCookieOptions(config.isProd, 0));
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, data: null });

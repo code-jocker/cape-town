@@ -8,7 +8,7 @@ import { AppError } from '../utils/AppError.js';
 import { nextOrderNumber } from '../utils/orderNumber.js';
 import { computeTotals } from './pricingService.js';
 import { getOrCreateOpenSession, touchSession, refreshSessionTotals, closeSession } from './sessionService.js';
-import { decrementStockForItems, restoreStockForItems } from './stockService.js';
+import { decrementStockForItems, restoreStockForItems, publishStockAvailability } from './stockService.js';
 import { getSettings } from './settingsService.js';
 import { emitOrderNew, emitOrderUpdated, emitOrderReady, emitStats } from '../sockets/emitter.js';
 
@@ -286,6 +286,9 @@ export async function transitionOrder(orderId, nextStatus, staff, cancelReason =
   }
 
   if (current === nextStatus) return updated;
+  if (nextStatus === 'accepted' || (nextStatus === 'cancelled' && ['accepted', 'preparing'].includes(current))) {
+    await publishStockAvailability(updated.items);
+  }
 
   const compact = {
     id: String(updated._id),

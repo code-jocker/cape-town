@@ -455,6 +455,29 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(secondRefund.status, 409);
   });
 
+  await t.test('kitchen marks a station ready atomically and retries safely', async () => {
+    const created = await request(app).post('/api/public/orders').set('x-table-token', tokenB)
+      .send({ items: [{ menuItemId: String(simpleItem._id), quantity: 1 }], idempotencyKey: `itest-station-ready-${Date.now()}` });
+    assert.equal(created.status, 201);
+    const id = created.body.data.order.id;
+    const patch = (status) => request(app).patch(`/api/orders/${id}/status`)
+      .set('Cookie', cookies.chef).send({ status });
+    assert.equal((await patch('accepted')).status, 200);
+    assert.equal((await patch('preparing')).status, 200);
+
+    const ready = await request(app).post(`/api/orders/${id}/mark-ready`)
+      .set('Cookie', cookies.chef).send({ station: 'kitchen' });
+    assert.equal(ready.status, 200);
+    assert.equal(ready.body.data.changedCount, 1);
+    assert.equal(ready.body.data.order.status, 'ready');
+    assert.equal(ready.body.data.order.items[0].prepStatus, 'ready');
+
+    const retry = await request(app).post(`/api/orders/${id}/mark-ready`)
+      .set('Cookie', cookies.chef).send({ station: 'kitchen' });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.data.changedCount, 0);
+  });
+
   await t.test('another table cannot read this order or bill (session isolation)', async () => {
     const bill = await request(app).get(`/api/public/bill/${sessionIdA}`).set('x-table-token', tokenB);
     assert.equal(bill.status, 404);

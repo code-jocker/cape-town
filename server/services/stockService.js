@@ -178,6 +178,25 @@ export async function restoreStockForItems(items, context = {}) {
   }
 }
 
+/** Publish derived menu availability after an order stock transaction commits. */
+export async function publishStockAvailability(items) {
+  const ids = [...new Set(items
+    .filter((item) => item.menuItem && item.trackStock)
+    .map((item) => String(item.menuItem)))];
+  if (!ids.length) return;
+
+  const rows = await MenuItem.find({ _id: { $in: ids } }).select('_id stockQty isAvailable').lean();
+  let changed = false;
+  for (const row of rows) {
+    const isAvailable = row.stockQty > 0;
+    if (row.isAvailable === isAvailable) continue;
+    await MenuItem.updateOne({ _id: row._id }, { $set: { isAvailable } });
+    emitMenuAvailability({ itemId: String(row._id), isAvailable });
+    changed = true;
+  }
+  if (changed) invalidateMenuCache();
+}
+
 /** Manual availability toggle (chef/manager). Returns the updated item. */
 export async function setItemAvailability(itemId, isAvailable) {
   const item = await MenuItem.findByIdAndUpdate(

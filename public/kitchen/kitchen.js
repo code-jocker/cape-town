@@ -315,13 +315,10 @@ async function markStationReady(id, button) {
   if (!window.confirm(`Mark ${targets.length} ${state.station === 'all' ? 'order item(s)' : state.station + ' item(s)'} ready?`)) return;
   if (button) button.disabled = true;
   try {
-    for (const { item, index } of targets) {
-      const current = item.prepStatus || 'queued';
-      if (current === 'queued' || current === 'paused') {
-        await api(`/api/orders/${id}/items/${index}/preparation`, { method: 'PATCH', body: { status: 'preparing' } });
-      }
-      await api(`/api/orders/${id}/items/${index}/preparation`, { method: 'PATCH', body: { status: 'ready' } });
-    }
+    await api(`/api/orders/${id}/mark-ready`, {
+      method: 'POST',
+      body: { station: state.station }
+    });
     await refresh();
     toast(state.station === 'all' ? 'Order marked ready' : state.station + ' items marked ready');
   } catch (err) {

@@ -6,7 +6,6 @@ import { StockMovement } from '../models/StockMovement.js';
 import { invalidateMenuCache } from '../middleware/cache.js';
 import { emitMenuAvailability } from '../sockets/emitter.js';
 import { AppError } from '../utils/AppError.js';
-import { logger } from '../utils/logger.js';
 
 /**
  * Decrement stock and write its audit ledger in the same transaction.

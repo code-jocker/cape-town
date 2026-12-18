@@ -307,15 +307,20 @@ test('integration: API contract end to end', async (t) => {
   });
 
   await t.test('restocking and cancellation never override a manual menu pause', async () => {
+    const pausedItem = await MenuItem.create({
+      name: { en: 'Manual pause test item' }, price: 1000,
+      category: simpleItem.category, station: 'kitchen', isAvailable: true,
+      trackStock: true, stockQty: 2
+    });
     const created = await request(app).post('/api/public/orders').set('x-table-token', tokenB)
-      .send({ items: [{ menuItemId: String(simpleItem._id), quantity: 1 }], idempotencyKey: `itest-pause-${Date.now()}` });
+      .send({ items: [{ menuItemId: String(pausedItem._id), quantity: 1 }], idempotencyKey: `itest-pause-${Date.now()}` });
     assert.equal(created.status, 201);
     const id = created.body.data.order.id;
     const accepted = await request(app).patch(`/api/orders/${id}/status`)
       .set('Cookie', cookies.chef).send({ status: 'accepted' });
     assert.equal(accepted.status, 200);
 
-    const paused = await request(app).patch(`/api/menu/items/${simpleItem._id}/availability`)
+    const paused = await request(app).patch(`/api/menu/items/${pausedItem._id}/availability`)
       .set('Cookie', cookies.manager).send({ isAvailable: false });
     assert.equal(paused.status, 200);
     assert.equal(paused.body.data.isPaused, true);

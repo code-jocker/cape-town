@@ -86,8 +86,8 @@ export async function decrementStockForItems(items, context = {}) {
     if (ownsSession) await tx.endSession();
   }
 
-  // Availability is a derived UI flag; stockQty itself is the authoritative gate.
-  for (const entry of changed) {
+  // Availability/cache events are published only after a locally-owned transaction commits.
+  if (ownsSession) for (const entry of changed) {
     if (entry.afterQuantity <= 0) {
       try {
         await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: false } });
@@ -165,7 +165,7 @@ export async function restoreStockForItems(items, context = {}) {
     if (ownsSession) await tx.endSession();
   }
 
-  for (const entry of changed) {
+  if (ownsSession) for (const entry of changed) {
     if (entry.afterQuantity > 0) {
       try {
         await MenuItem.updateOne({ _id: entry.item.menuItem }, { $set: { isAvailable: true } });

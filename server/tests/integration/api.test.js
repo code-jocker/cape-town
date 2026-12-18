@@ -524,4 +524,5 @@ test('integration: API contract end to end', async (t) => {
     assert.equal(logout.status, 200);
     const me = await request(app).get('/api/auth/me').set('Cookie', cookies.manager);
     assert.equal(me.status, 401);
-  });});
+  });
+});

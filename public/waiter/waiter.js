@@ -9,30 +9,46 @@ import { money, timeHM, elapsed } from '../shared/format.js';
 import { requireStaff, logout } from '../shared/auth.js';
 import { playStatus, unlockAudio, vibrate, notify, requestNotificationPermission } from '../shared/audio.js';
 
-const state = { ready: [], requests: [], sessions: [], currency: 'RWF', me: null, billSession: null };
+const state = { ready: [], requests: [], sessions: [], currency: 'RWF', me: null, billSession: null, syncError: false, lastSync: null };
 
 /* ---------------- loading ---------------- */
 async function loadAll() {
-  await Promise.all([loadReady(), loadRequests(), loadSessions()]);
+  const results = await Promise.all([loadReady(), loadRequests(), loadSessions()]);
+  state.syncError = results.some((ok) => !ok);
+  if (!state.syncError) state.lastSync = new Date();
+  renderSyncStatus();
+}
+
+function renderSyncStatus() {
+  const node = $('#w-connection');
+  if (!node) return;
+  const online = navigator.onLine && !state.syncError;
+  node.classList.toggle('offline', !online);
+  node.textContent = online
+    ? `● Synced ${state.lastSync ? timeHM(state.lastSync) : ''}`.trim()
+    : '● Connection issue · last data retained';
 }
 async function loadReady() {
   try {
     const d = await api('/api/orders?status=ready&limit=100');
     state.ready = d.orders;
     renderReady();
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 async function loadRequests() {
   try {
     state.requests = await api('/api/requests?status=open');
     renderRequests();
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 async function loadSessions() {
   try {
     state.sessions = await api('/api/sessions?status=open');
     renderSessions();
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 
 function badges() {
@@ -379,6 +395,9 @@ delegate($('body'), 'click', '.tab', (e, tab) => {
 });
 
 $('#logout').addEventListener('click', logout);
+$('#w-retry')?.addEventListener('click', loadAll);
+window.addEventListener('online', loadAll);
+window.addEventListener('offline', renderSyncStatus);
 
 let toastTimer = null;
 function toast(msg) {

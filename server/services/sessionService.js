@@ -38,11 +38,12 @@ export async function refreshSessionTotals(sessionId, dbSession = null) {
   let query = Order.find({ session: sessionId }).select('total paymentStatus status');
   if (dbSession) query = query.session(dbSession);
   const orders = await query.lean();
-  const billable = orders.filter((o) => o.status !== 'cancelled');
-  const totalAmount = billable.reduce((s, o) => s + (o.paymentStatus === 'refunded' ? 0 : o.total), 0);
-  const paidCount = billable.filter((o) => o.paymentStatus === 'paid').length;
+  const billable = orders.filter((o) => o.status !== 'cancelled' && o.paymentStatus !== 'refunded');
+  const totalAmount = billable.reduce((sum, order) => sum + order.total, 0);
+  const paidCount = billable.filter((order) => order.paymentStatus === 'paid').length;
   const paymentStatus =
-    billable.length === 0 ? 'unpaid' : paidCount === billable.length ? 'paid' : paidCount > 0 ? 'partial' : 'unpaid';
+    billable.length === 0 ? (orders.length ? 'paid' : 'unpaid')
+      : paidCount === billable.length ? 'paid' : paidCount > 0 ? 'partial' : 'unpaid';
   let update = TableSession.updateOne({ _id: sessionId }, { $set: { totalAmount, paymentStatus } });
   if (dbSession) update = update.session(dbSession);
   await update;

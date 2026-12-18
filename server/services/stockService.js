@@ -16,10 +16,11 @@ export async function decrementStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
   if (!tracked.length && !items.some((it) => (it.recipeIngredients || []).length)) return;
 
-  const tx = await mongoose.startSession();
+  const ownsSession = !context.dbSession;
+  const tx = context.dbSession || await mongoose.startSession();
   const changed = [];
   try {
-    await tx.withTransaction(async () => {
+    const work = async () => {
       changed.length = 0;
       const failed = [];
       for (const item of tracked) {
@@ -78,9 +79,11 @@ export async function decrementStockForItems(items, context = {}) {
         reason: 'Stock reserved when order was accepted',
         performedBy: context.staffId || null
       })), { session: tx, ordered: true });
-    });
+    };
+    if (ownsSession) await tx.withTransaction(work);
+    else await work();
   } finally {
-    await tx.endSession();
+    if (ownsSession) await tx.endSession();
   }
 
   // Availability is a derived UI flag; stockQty itself is the authoritative gate.
@@ -102,10 +105,11 @@ export async function restoreStockForItems(items, context = {}) {
   const tracked = items.filter((it) => it.menuItem && it.trackStock);
   if (!tracked.length && !items.some((it) => (it.recipeIngredients || []).length)) return;
 
-  const tx = await mongoose.startSession();
+  const ownsSession = !context.dbSession;
+  const tx = context.dbSession || await mongoose.startSession();
   const changed = [];
   try {
-    await tx.withTransaction(async () => {
+    const work = async () => {
       changed.length = 0;
       for (const item of tracked) {
         const after = await MenuItem.findOneAndUpdate(
@@ -154,9 +158,11 @@ export async function restoreStockForItems(items, context = {}) {
           performedBy: context.staffId || null
         })), { session: tx, ordered: true });
       }
-    });
+    };
+    if (ownsSession) await tx.withTransaction(work);
+    else await work();
   } finally {
-    await tx.endSession();
+    if (ownsSession) await tx.endSession();
   }
 
   for (const entry of changed) {

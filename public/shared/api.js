@@ -3,11 +3,12 @@
  * API is hosted separately from the Firebase static frontend.
  */
 export class ApiError extends Error {
-  constructor(code, message, status) {
+  constructor(code, message, status, cause) {
     super(message);
     this.name = 'ApiError';
     this.code = code || 'UNKNOWN';
     this.status = status || 0;
+    if (cause) this.cause = cause;
   }
 }
 
@@ -25,13 +26,11 @@ export function apiUrl(path) {
 export function assetUrl(path) {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
-  // Support historical DB values: uploads/x, /uploads/x, public/uploads/x.
   let normalized = String(path).trim().replace(/\\/g, '/').replace(/^\.\//, '');
   normalized = normalized.replace(/^public\/uploads\//, 'uploads/');
   normalized = normalized.replace(/^\/+public\/uploads\//, 'uploads/');
   if (normalized.startsWith('uploads/')) return apiUrl('/' + normalized);
   if (normalized.startsWith('/uploads/')) return apiUrl(normalized);
-  // Preserve app-shell assets on Firebase and normalize other root-relative paths.
   return normalized.startsWith('/') ? normalized : '/' + normalized;
 }
 export const imgUrl = assetUrl;
@@ -46,18 +45,35 @@ export function setDefaultHeader(name, value) {
   else defaultHeaders[name] = value;
 }
 
-async function rawRequest(path, { method = 'GET', body, headers = {}, timeout = 12000, signal } = {}) {
+async function rawRequest(path, { method = 'GET', body, headers = {}, timeout = 20000, signal } = {}) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeout) : setTimeout(() => {}, 0);
-  if (signal && controller) signal.addEventListener('abort', () => controller.abort(), { once: true });
+  const abortFromCaller = () => controller?.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) abortFromCaller();
+    else signal.addEventListener('abort', abortFromCaller, { once: true });
+  }
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller?.abort();
+  }, timeout);
+
   try {
-    const res = await fetch(apiUrl(path), {
-      method,
-      headers: { ...defaultHeaders, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: authCookieBased ? 'include' : 'same-origin',
-      signal: controller ? controller.signal : undefined
-    });
+    let res;
+    try {
+      res = await fetch(apiUrl(path), {
+        method,
+        headers: { ...defaultHeaders, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        credentials: authCookieBased ? 'include' : 'same-origin',
+        signal: controller?.signal
+      });
+    } catch (cause) {
+      if (timedOut) throw new ApiError('REQUEST_TIMEOUT', 'The sign-in server took too long to respond. Please try again.', 0, cause);
+      if (signal?.aborted) throw new ApiError('REQUEST_ABORTED', 'The request was cancelled.', 0, cause);
+      throw new ApiError('NETWORK_ERROR', 'Could not reach the sign-in server. Check your connection, then try again.', 0, cause);
+    }
+
     let json = null;
     try { json = await res.json(); } catch {}
     if (res.status === 401 && onUnauthorized) onUnauthorized();
@@ -68,7 +84,10 @@ async function rawRequest(path, { method = 'GET', body, headers = {}, timeout = 
     }
     if (!res.ok) throw new ApiError('HTTP_' + res.status, res.statusText || 'Request failed', res.status);
     return json;
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', abortFromCaller);
+  }
 }
 
 export async function api(path, opts = {}) { return rawRequest(path, opts); }

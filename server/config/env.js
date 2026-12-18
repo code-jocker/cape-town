@@ -29,7 +29,7 @@ function readCloudinaryCredentials() {
 
 const env = process.env.NODE_ENV || 'development';
 const cloudinaryCredentials = readCloudinaryCredentials();
-const frontendUrl = (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\\/+$/, '');
+const frontendUrl = (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\/+$/, '');
 const corsOrigin = [...new Set([
   ...(process.env.CORS_ORIGIN || '*').split(',').map((s) => s.trim()).filter(Boolean),
   frontendUrl,

@@ -45,12 +45,17 @@ export function initSockets(httpServer) {
         const joined = [];
 
         // Staff join via httpOnly cookie
+        // Rebuild staff room membership from the current account on every join.
+        // This prevents a role change or disabled account from retaining old rooms.
+        for (const room of Object.values(ROLE_ROOM)) await socket.leave(room);
         const staff = await staffFromHandshake(socket.handshake);
+        socket.data.staff = staff;
         if (staff) {
-          socket.data.staff = staff;
           const room = ROLE_ROOM[staff.role];
-          await socket.join(room);
-          joined.push(room);
+          if (room) {
+            await socket.join(room);
+            joined.push(room);
+          }
         }
 
         // Customer join via table token (+ optional order rooms)
@@ -62,8 +67,12 @@ export function initSockets(httpServer) {
             await socket.join(room);
             joined.push(room);
 
-            for (const orderId of payload.orderIds || []) {
-              const order = await Order.findById(orderId).select('table session').lean();
+            // Limit client-controlled room subscriptions to valid order IDs.
+            const requestedOrderIds = Array.isArray(payload.orderIds)
+              ? payload.orderIds.filter((id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)).slice(0, 20)
+              : [];
+            for (const orderId of requestedOrderIds) {
+              const order = await Order.findById(orderId).select('table').lean();
               if (order && String(order.table) === String(table._id)) {
                 await socket.join(`order:${orderId}`);
               }
@@ -78,8 +87,15 @@ export function initSockets(httpServer) {
 
     // Client -> server: staff status change (validated like REST)
     socket.on('order:status', async (data = {}, ack) => {
-      const staff = socket.data.staff;
-      if (!staff) return ack?.({ ok: false, error: 'Not authenticated' });
+      // Revalidate the cookie and account state for each privileged socket action.
+      // A socket may outlive the JWT/account permissions that originally opened it.
+      const staff = await staffFromHandshake(socket.handshake);
+      if (!staff) {
+        socket.data.staff = null;
+        for (const room of Object.values(ROLE_ROOM)) await socket.leave(room);
+        return ack?.({ ok: false, error: 'Session expired or account disabled' });
+      }
+      socket.data.staff = staff;
       try {
         const order = await transitionOrder(data.orderId, data.status, staff, data.reason || '');
         ack?.({ ok: true, data: { id: String(order._id), status: order.status } });

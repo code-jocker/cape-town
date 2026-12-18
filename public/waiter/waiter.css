@@ -392,3 +392,14 @@ body.printing #print-area {
     margin: 4px 0;
   }
 }
+
+
+.w-connection {
+  color: var(--color-header-label);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.w-connection.offline {
+  color: #ffe0c7;
+}

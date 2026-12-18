@@ -384,6 +384,74 @@ export async function updateItemPreparation(orderId, itemIndex, nextStatus, staf
   return finalOrder;
 }
 
+/** Mark every item for one kitchen station ready in a single document transaction. */
+export async function markStationItemsReady(orderId, station, staff) {
+  if (!['chef', 'manager'].includes(staff.role)) {
+    throw new AppError('FORBIDDEN', 'Only kitchen staff or managers can mark items ready', 403);
+  }
+  const tx = await mongoose.startSession();
+  let updated;
+  let changedCount = 0;
+  try {
+    await tx.withTransaction(async () => {
+      changedCount = 0; // withTransaction may retry the callback.
+      const order = await Order.findById(orderId).session(tx);
+      if (!order) throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
+      if (order.status === 'ready') {
+        updated = order.toObject();
+        return;
+      }
+      if (order.status !== 'preparing') {
+        throw new AppError('ORDER_NOT_PREPARING', 'Accept and start this order before marking items ready', 409);
+      }
+
+      const targets = order.items.filter((item) => station === 'all' || item.station === station);
+      if (!targets.length) throw new AppError('NO_STATION_ITEMS', 'There are no items for this station on the order', 409);
+
+      const now = new Date();
+      for (const item of targets) {
+        const current = item.prepStatus || 'queued';
+        if (current === 'ready') continue;
+        if (current === 'queued' || current === 'paused') {
+          if (!item.startedAt) item.startedAt = now;
+          item.prepStatus = 'preparing';
+          item.assignedTo = staff.id;
+          item.prepHistory.push({ status: 'preparing', at: now, by: staff.name, byRole: staff.role });
+        }
+        item.prepStatus = 'ready';
+        item.completedAt = now;
+        item.prepHistory.push({ status: 'ready', at: now, by: staff.name, byRole: staff.role });
+        changedCount += 1;
+      }
+
+      if (changedCount > 0 && order.items.every((item) => (item.prepStatus || 'queued') === 'ready')) {
+        order.status = 'ready';
+        order.statusHistory.push({ status: 'ready', at: now, by: staff.name, byRole: staff.role });
+      }
+      if (changedCount > 0) await order.save({ session: tx });
+      updated = order.toObject();
+    });
+  } finally {
+    await tx.endSession();
+  }
+
+  if (changedCount > 0) {
+    emitOrderUpdated({
+      id: String(updated._id), orderId: String(updated._id), no: updated.orderNumber,
+      status: updated.status, table: updated.table, by: staff.name, station
+    });
+    if (updated.status === 'ready') {
+      emitOrderReady({ id: String(updated._id), orderId: String(updated._id), no: updated.orderNumber, table: updated.table });
+      await audit(staff, 'order.ready', 'Order', updated._id, { status: 'preparing' }, {
+        status: 'ready', completedBy: staff.name, station
+      });
+    }
+    await audit(staff, 'order.station.ready', 'Order', updated._id, null, { station, changedCount });
+    emitStats(await getStats());
+  }
+  return { order: updated, changedCount };
+}
+
 /** Record one full payment atomically with the order status and session totals. */
 export async function payOrder(orderId, method, staff) {
   const tx = await mongoose.startSession();

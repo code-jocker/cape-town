@@ -29,19 +29,26 @@ function readCloudinaryCredentials() {
 
 const env = process.env.NODE_ENV || 'development';
 const cloudinaryCredentials = readCloudinaryCredentials();
+const frontendUrl = (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\\/+$/, '');
+const corsOrigin = [...new Set([
+  ...(process.env.CORS_ORIGIN || '*').split(',').map((s) => s.trim()).filter(Boolean),
+  frontendUrl,
+  'https://digital-menu-scan.web.app',
+  'https://digital-menu-scan.firebaseapp.com'
+])];
 
 export const config = {
   env,
   isProd: env === 'production',
   port: int(process.env.PORT, 3000),
   baseUrl: process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`,
-  frontendUrl: (process.env.FRONTEND_URL || (env === 'production' ? 'https://digital-menu-scan.web.app' : (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`))).replace(/\/+$/, ''),
+  frontendUrl,
   tableTokenTtl: process.env.TABLE_TOKEN_TTL || '5y',
   mongoUri: process.env.MONGODB_URI || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret',
   jwtExpires: process.env.JWT_EXPIRES || '7d',
   tableTokenSecret: process.env.TABLE_TOKEN_SECRET || 'dev-table-token-secret',
-  corsOrigin: (process.env.CORS_ORIGIN || '*').split(',').map((s) => s.trim()),
+  corsOrigin,
   uploadDir: process.env.UPLOAD_DIR || 'public/uploads',
   cloudinary: { ...cloudinaryCredentials, isConfigured: Boolean(cloudinaryCredentials.cloudName && cloudinaryCredentials.apiKey && cloudinaryCredentials.apiSecret) },
   rateLimit: {

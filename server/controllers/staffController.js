@@ -42,7 +42,11 @@ export const updateStaff = asyncWrap(async (req, res) => {
     }
   }
 
-  const user = await User.findByIdAndUpdate(req.params.id, changes, { new: true })
+  const update = { $set: changes };
+  const revokeSessions = ('role' in changes && changes.role !== before.role)
+    || ('isActive' in changes && changes.isActive !== before.isActive);
+  if (revokeSessions) update.$inc = { tokenVersion: 1 };
+  const user = await User.findByIdAndUpdate(req.params.id, update, { new: true })
     .select(PUBLIC_FIELDS)
     .lean();
   await audit(req.staff, 'staff.update', 'User', req.params.id, before, changes);
@@ -54,6 +58,7 @@ export const resetPassword = asyncWrap(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw new AppError('USER_NOT_FOUND', 'Staff member not found', 404);
   user.passwordHash = await bcrypt.hash(req.body.password, 10);
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   user.failedLogins = 0;
   user.lockUntil = null;
   await user.save();

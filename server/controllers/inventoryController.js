@@ -35,9 +35,8 @@ export const adjustStock = asyncWrap(async (req,res) => {
   let row, before, after;
   try {
     await tx.withTransaction(async () => {
-      row = await loadIngredient(req.params.id);
-      // Reload inside the transaction so concurrent adjustments cannot silently
-      // overwrite one another with a stale balance.
+      // Read and write inside one transaction so concurrent adjustments cannot
+      // silently overwrite one another with a stale balance.
       row = await Ingredient.findById(req.params.id).session(tx);
       if (!row) throw new AppError('INGREDIENT_NOT_FOUND','Ingredient not found',404);
       before = row.currentStock;

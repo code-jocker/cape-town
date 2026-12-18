@@ -464,7 +464,7 @@ export async function paySession(sessionId, method, staff) {
       if (tableSession.status !== 'open') throw new AppError('SESSION_CLOSED', 'This table session is already closed', 409);
 
       const allOrders = await Order.find({ session: sessionId, status: { $ne: 'cancelled' } }).session(tx).lean();
-      const unpaid = allOrders.filter((o) => o.paymentStatus !== 'paid');
+      const unpaid = allOrders.filter((o) => o.paymentStatus === 'unpaid');
       if (!unpaid.length) throw new AppError('NOTHING_TO_PAY', 'No unpaid orders in this session', 409);
       const blocked = unpaid.filter((o) => !['ready', 'served'].includes(o.status));
       if (blocked.length) {
@@ -503,7 +503,8 @@ export async function paySession(sessionId, method, staff) {
         throw new AppError('PAYMENT_CONFLICT', 'One or more orders changed while the bill was being settled. No payment was recorded.', 409);
       }
 
-      const totalAmount = allOrders.reduce((sum, order) => sum + order.total, 0);
+      const billableOrders = allOrders.filter((order) => order.paymentStatus !== 'refunded');
+      const totalAmount = billableOrders.reduce((sum, order) => sum + order.total, 0);
       const sessionUpdate = await TableSession.updateOne(
         { _id: sessionId, status: 'open' },
         { $set: { totalAmount, paymentStatus: 'paid', lastActivityAt: now } },

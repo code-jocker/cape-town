@@ -1,7 +1,7 @@
 import { el, delegate } from '../../shared/dom.js';
 import { api } from '../../shared/api.js';
 import { money, dateTime } from '../../shared/format.js';
-import { openModal, statusBadge, toast } from '../ui.js';
+import { openModal, closeModal, statusBadge, toast } from '../ui.js';
 
 export const title = 'Orders';
 
@@ -128,6 +128,7 @@ async function viewOrder(id) {
       'div',
       {},
       el('div', { class: 'row-between', style: 'margin-bottom:10px' }, el('strong', { text: `${o.orderNumber} · Table ${(o.table && o.table.number != null ? o.table.number : '?')}` }), statusBadge(o.status)),
+      el('p', { class: 'muted', text: `Payment: ${o.paymentStatus || 'unpaid'}` }),
       el(
         'ul',
         { class: 'w-items' },
@@ -150,9 +151,39 @@ async function viewOrder(id) {
       ),
       o.cancelReason ? el('p', { class: 'text-danger', text: `Cancelled: ${o.cancelReason}` }) : null
     );
-    openModal({ title: 'Order detail', body, footer: null });
+    const footer = [];
+    if (o.status === 'paid' && o.paymentStatus === 'paid') {
+      footer.push(el('button', {
+        class: 'btn btn-danger',
+        type: 'button',
+        onclick: () => refundFromOrder(o)
+      }, 'Record full refund'));
+    }
+    openModal({ title: 'Order detail', body, footer: footer.length ? footer : null });
   } catch (err) {
     toast(err.message || 'Could not load order');
+  }
+}
+
+async function refundFromOrder(order) {
+  if (!window.confirm(`Record a full manual refund of ${money(order.total, state.currency)} for ${order.orderNumber}? This records the refund in the system; it does not send money through a payment provider.`)) return;
+  const reason = window.prompt('Refund reason (required):');
+  if (!reason || reason.trim().length < 3) {
+    toast('A refund reason of at least 3 characters is required.', 'warning');
+    return;
+  }
+  const idempotencyKey = globalThis.crypto?.randomUUID?.()
+    || `refund-${order._id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    await api(`/api/orders/${order._id}/refund`, {
+      method: 'POST',
+      body: { reason: reason.trim(), idempotencyKey }
+    });
+    closeModal();
+    toast('Refund recorded in the payment ledger.', 'success');
+    await load(state.tableEl, state.pagerEl);
+  } catch (err) {
+    toast(err.message || 'Could not record refund.', 'error');
   }
 }
 
